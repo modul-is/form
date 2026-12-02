@@ -4,16 +4,16 @@ declare(strict_types = 1);
 
 namespace ModulIS\Form\Helper;
 
-use Nette\Utils\Html;
+use Nette\HtmlStringable;
 
 trait Validation
 {
-	private ?string $validationSuccessMessage = null;
+	private string|HtmlStringable|null $validationSuccessMessage = null;
 
 	private bool $submitted = false;
 
 
-	public function setValidationSuccessMessage(string $validationSuccessMessage): self
+	public function setValidationSuccessMessage(string|HtmlStringable $validationSuccessMessage): static
 	{
 		$this->validationSuccessMessage = $validationSuccessMessage;
 
@@ -21,53 +21,31 @@ trait Validation
 	}
 
 
-	public function getValidationSuccessMessage(): ?string
+	public function getValidationSuccessMessage(): string|HtmlStringable|null
 	{
 		return $this->validationSuccessMessage;
 	}
 
 
-	protected function getValidationClass(): ?string
+	/**
+	 * is-invalid once the form (or the control alone, see setSubmitted()) was submitted, is-valid only for filled
+	 * controls with setValidationSuccessMessage() - otherwise a returned form would mark all valid fields green
+	 */
+	public function getValidationClass(): ?string
 	{
-		$validationClass = null;
+		$form = $this->getForm(false);
 
-		if($this->getForm()->isAnchored() && ($this->getForm()->isSubmitted() || $this->isSubmitted()))
+		if($form === null || !$form->isAnchored() || (!$form->isSubmitted() && !$this->isSubmitted()))
 		{
-			if($this->hasErrors())
-			{
-				$validationClass = 'is-invalid';
-			}
-			elseif($this->isFilled())
-			{
-				$validationClass = 'is-valid';
-			}
+			return null;
 		}
 
-		return $validationClass;
-	}
-
-
-	protected function getValidationFeedback(): string|Html
-	{
-		$validationFeedBack = '';
-
-		if($this->getForm()->isAnchored() && ($this->getForm()->isSubmitted() || $this->isSubmitted()))
+		if($this->hasErrors())
 		{
-			if($this->hasErrors())
-			{
-				$validationFeedBack = Html::el('div')
-					->class('invalid-feedback')
-					->addHtml($this->getError());
-			}
-			elseif($this->isRequired() && $this->getValidationSuccessMessage())
-			{
-				$validationFeedBack = Html::el('div')
-					->class('valid-feedback')
-					->addHtml($this->getValidationSuccessMessage());
-			}
+			return 'is-invalid';
 		}
 
-		return $validationFeedBack;
+		return $this->validationSuccessMessage !== null && $this->isFilled() ? 'is-valid' : null;
 	}
 
 
@@ -77,6 +55,9 @@ trait Validation
 	}
 
 
+	/**
+	 * Show validation state of the control even when the form was not submitted (e.g. after an AJAX signal)
+	 */
 	public function setSubmitted(bool $submitted = true): void
 	{
 		$this->submitted = $submitted;

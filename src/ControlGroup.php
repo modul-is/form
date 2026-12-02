@@ -10,7 +10,12 @@ class ControlGroup extends \Nette\Forms\ControlGroup
 {
 	protected ?string $class = null;
 
+	protected ?string $icon = null;
 
+
+	/**
+	 * @return list<Control\Renderable|\Nette\Forms\Controls\HiddenField>
+	 */
 	public function getInputArray(): array
 	{
 		$controlArray = [];
@@ -34,6 +39,7 @@ class ControlGroup extends \Nette\Forms\ControlGroup
 				continue;
 			}
 
+			\assert($control instanceof Control\Renderable || $control instanceof \Nette\Forms\Controls\HiddenField);
 			$controlArray[] = $control;
 		}
 
@@ -41,6 +47,9 @@ class ControlGroup extends \Nette\Forms\ControlGroup
 	}
 
 
+	/**
+	 * @return list<Control\Button|Control\SubmitButton|Control\Link>
+	 */
 	public function getSubmitterArray(): array
 	{
 		$controlArray = [];
@@ -69,13 +78,27 @@ class ControlGroup extends \Nette\Forms\ControlGroup
 	}
 
 
-	public function setColor(string $color): self
+	public function setColor(string $color): static
 	{
 		return $this->setOption('color', $color);
 	}
 
 
-	public function setClass(string $class): self
+	public function setIcon(string $icon): static
+	{
+		$this->icon = $icon;
+
+		return $this;
+	}
+
+
+	public function getIcon(): ?string
+	{
+		return $this->icon;
+	}
+
+
+	public function setClass(string $class): static
 	{
 		$this->class = $class;
 
@@ -95,6 +118,8 @@ class ControlGroup extends \Nette\Forms\ControlGroup
 		{
 			if($item instanceof \Nette\Forms\Control || $item instanceof Container)
 			{
+				/** Containers are stored alongside controls on purpose - Nette types the map for controls only */
+				/** @phpstan-ignore offsetAssign.dimType */
 				$this->controls[$item] = null;
 			}
 			elseif(is_iterable($item))

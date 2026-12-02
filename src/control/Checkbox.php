@@ -5,33 +5,29 @@ declare(strict_types = 1);
 namespace ModulIS\Form\Control;
 
 use ModulIS\Form\Helper;
-use Nette\Utils\Html;
 
-class Checkbox extends \Nette\Forms\Controls\Checkbox implements Renderable, Signalable, \Nette\Application\UI\SignalReceiver
+class Checkbox extends \Nette\Forms\Controls\Checkbox implements Field, Signalable, \Nette\Application\UI\SignalReceiver
 {
-	use Helper\Color;
 	use Helper\Tooltip;
-	use Helper\ControlPart;
+	use Helper\Description;
+	use Helper\Render;
 	use Helper\AutoRenderSkip;
 	use Helper\Template;
 	use Helper\Validation;
-	use Helper\RenderInline;
 	use Helper\ControlClass;
 	use Helper\Signals;
-	use Helper\ToggleButton;
+	use Helper\WrapControl;
+	use Helper\Color;
+	use Helper\Size;
 
 	private bool $switch = false;
 
-	private ?string $inputClass = null;
-
-	private ?string $labelClass = null;
-
 	private ?string $checkboxClass = null;
 
-	private ?string $wrapClass = null;
+	private bool $indeterminate = false;
 
 
-	public function setSwitch(bool $switch = true): self
+	public function setSwitch(bool $switch = true): static
 	{
 		$this->switch = $switch;
 
@@ -39,29 +35,16 @@ class Checkbox extends \Nette\Forms\Controls\Checkbox implements Renderable, Sig
 	}
 
 
-	public function getCoreLabel()
+	public function isSwitch(): bool
 	{
-		return null;
+		return $this->switch;
 	}
 
 
-	public function setInputWrapClass(string $class): self
-	{
-		$this->inputClass = $class;
-
-		return $this;
-	}
-
-
-	public function setLabelWrapClass(string $class): self
-	{
-		$this->labelClass = $class;
-
-		return $this;
-	}
-
-
-	public function setCheckboxWrapClass(string $class): self
+	/**
+	 * Class of the form-field element around the checkbox and its label
+	 */
+	public function setCheckboxWrapClass(string $class): static
 	{
 		$this->checkboxClass = $class;
 
@@ -69,102 +52,25 @@ class Checkbox extends \Nette\Forms\Controls\Checkbox implements Renderable, Sig
 	}
 
 
-	public function setWrapClass(string $class): self
+	public function getCheckboxWrapClass(): ?string
 	{
-		$this->wrapClass = $class;
+		return $this->checkboxClass;
+	}
+
+
+	/**
+	 * Mixed state (neither checked nor unchecked) - visual only, set by JS, the value is still a bool
+	 */
+	public function setIndeterminate(bool $indeterminate = true): static
+	{
+		$this->indeterminate = $indeterminate;
 
 		return $this;
 	}
 
 
-	public function getCoreControl(): string|Html
+	public function isIndeterminate(): bool
 	{
-		$input = $this->getControlPart();
-
-		$validationClass = $this->getValidationClass();
-		$validationMessage = $this->getValidationFeedback();
-
-		if($this->toggleButton)
-		{
-			$inputClass = 'btn-check';
-			$labelClass = 'me-2 btn btn-' . $this->buttonColor . ' width-toggle';
-		}
-		else
-		{
-			$inputClass = 'form-check-input' . ($this->color ? ' ' . $this->color : null);
-			$labelClass = 'form-check-label width-auto' . ($this->isRequired() ? ' required' : null);
-		}
-
-		$labelClass = $this->labelClass ? $labelClass . ' ' . $this->labelClass : $labelClass;
-
-		$input->class($inputClass . ' ' . $input->getAttribute('class') . ($validationClass ? ' ' . $validationClass : null));
-
-		if($this->hasSignal())
-		{
-			$this->addSignalsToInput($input);
-		}
-
-		$label = Html::el('label')
-			->setAttribute('for', $this->getHtmlId())
-			->class($labelClass)
-			->addHtml($this->translate($this->getCaption()));
-
-		$switchClass = $this->switch ? ' form-switch' : null;
-		$checkboxClass = $this->checkboxClass ? ' ' . $this->checkboxClass : null;
-
-		$wrapDiv = Html::el('div')
-			->class('form-check' . $switchClass . $checkboxClass)
-			->addHtml($input . $label);
-
-		if($this->tooltip)
-		{
-			$tooltip = Html::el('span')
-				->title($this->tooltip)
-				->addAttributes(['data-bs-placement' => 'top', 'data-bs-toggle' => 'tooltip', 'data-bs-html' => 'true'])
-				->addHtml(\Kravcik\LatteFontAwesomeIcon\Extension::render('question-circle', color: 'blue'));
-
-			$wrapDiv->addHtml($tooltip);
-		}
-
-		return $wrapDiv->addHtml($validationMessage);
-	}
-
-
-	public function render(): Html|string
-	{
-		if($this->getOption('hide') || $this->autoRenderSkip)
-		{
-			return '';
-		}
-
-		if($this->templatePath)
-		{
-			return (new \Latte\Engine)->renderToString($this->templatePath, $this->templateParams);
-		}
-
-		$input = $this->getCoreControl();
-
-		$inputClass = $this->inputClass ?? 'col-sm-8 offset-sm-4';
-
-		$wrapClass = 'mb-3 ' . ($this->wrapClass ?? 'col-12');
-
-		$inputDiv = Html::el('div')
-			->class($inputClass)
-			->addHtml($input);
-
-		$rowDiv = Html::el('div')
-			->class('row')
-			->addHtml($inputDiv);
-
-		$outerDiv = Html::el('div')
-			->class($wrapClass)
-			->addHtml($rowDiv);
-
-		if($this->getOption('id'))
-		{
-			$outerDiv->id($this->getOption('id'));
-		}
-
-		return $outerDiv;
+		return $this->indeterminate;
 	}
 }

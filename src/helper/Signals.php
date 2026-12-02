@@ -11,12 +11,14 @@ use Nette\Utils\Html;
 
 trait Signals
 {
-	protected $onFocusOutCallback;
+	/** @var ?\Closure(mixed, mixed, array<mixed>): void */
+	protected ?\Closure $onFocusOutCallback = null;
 
-	protected $onChangeCallback;
+	/** @var ?\Closure(mixed, mixed, array<mixed>): void */
+	protected ?\Closure $onChangeCallback = null;
 
 
-	public function signalReceived($signal): void
+	public function signalReceived(string $signal): void
 	{
 		$presenter = $this->lookup(Presenter::class);
 
@@ -29,23 +31,19 @@ trait Signals
 		$inputName = $presenter->getParameter('input');
 		$formData = $presenter->getParameter('formdata');
 
-		if(!$formData)
+		if($formData === null)
 		{
 			return;
 		}
 
-		$currentValues = [];
+		$callback = $signal === SignalDial::OnFocusOut ? $this->onFocusOutCallback : $this->onChangeCallback;
 
-		parse_str($formData, $currentValues);
+		if($callback === null)
+		{
+			throw new \Nette\InvalidStateException("Callback for signal '$signal' not set for input '" . $this->getName() . "'");
+		}
 
-		if($signal === SignalDial::OnFocusOut)
-		{
-			call_user_func_array($this->onFocusOutCallback, [$value, $inputName, array_filter($currentValues)]);
-		}
-		elseif($signal === SignalDial::OnChange)
-		{
-			call_user_func_array($this->onChangeCallback, [$value, $inputName, array_filter($currentValues)]);
-		}
+		call_user_func_array($callback, [$value, $inputName, FormData::parse($formData)]);
 	}
 
 
@@ -71,29 +69,35 @@ trait Signals
 	}
 
 
+	/**
+	 * @param callable(mixed, mixed, array<mixed>): void $callback
+	 */
 	public function setOnFocusOutCallback(callable $callback): static
 	{
-		$this->onFocusOutCallback = $callback;
+		$this->onFocusOutCallback = $callback(...);
 
 		return $this;
 	}
 
 
+	/**
+	 * @param callable(mixed, mixed, array<mixed>): void $callback
+	 */
 	public function setOnChangeCallback(callable $callback): static
 	{
-		$this->onChangeCallback = $callback;
+		$this->onChangeCallback = $callback(...);
 
 		return $this;
 	}
 
 
-	public function getOnChangeCallback()
+	public function getOnChangeCallback(): ?\Closure
 	{
 		return $this->onChangeCallback;
 	}
 
 
-	public function getOnFocusOutCallback()
+	public function getOnFocusOutCallback(): ?\Closure
 	{
 		return $this->onFocusOutCallback;
 	}

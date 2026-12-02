@@ -7,26 +7,28 @@ namespace ModulIS\Form\Control;
 use ModulIS\Form\Helper;
 use Nette\Application\UI\Presenter;
 
-class DependentMultiSelect extends \Nette\Forms\Controls\MultiSelectBox implements Renderable, \Nette\Application\UI\SignalReceiver
+class DependentMultiSelect extends \Nette\Forms\Controls\MultiSelectBox implements InputField, Signalable, \Nette\Application\UI\SignalReceiver
 {
-	use Helper\InputGroup;
-	use Helper\Color;
-	use Helper\Tooltip;
-	use Helper\ControlPart;
-	use Helper\Label;
-	use Helper\InputCoreControl;
-	use Helper\AutoRenderSkip;
-	use Helper\Template;
-	use Helper\Validation;
-	use Helper\WrapControl;
-	use Helper\RenderInline;
-	use Helper\RenderBasic;
+	use Helper\Field;
+	use Helper\Signals
+	{
+		signalReceived as public signalsSignalReceived;
+	}
 	use Helper\Dependent;
 
 	private ?string $prompt = null;
 
 
-	public function __construct($label = null, array $parents = [], ?callable $dependentCallback = null)
+	/**
+	 * @param array<\Nette\Forms\Controls\BaseControl> $parents
+	 * @param ?callable(array<string, mixed>): \ModulIS\Form\Helper\DependentData $dependentCallback
+	 */
+	public function __construct
+	(
+		string|\Stringable|null $label = null,
+		array $parents = [],
+		?callable $dependentCallback = null
+	)
 	{
 		$this->parents = $parents;
 
@@ -43,6 +45,15 @@ class DependentMultiSelect extends \Nette\Forms\Controls\MultiSelectBox implemen
 	{
 		parent::loadHttpData();
 
+		/**
+		 * A submitted form loads the data as soon as the control is attached, before setDependentCallback() -
+		 * the items are then loaded by tryLoadItems()
+		 */
+		if($this->dependentCallback === null)
+		{
+			return;
+		}
+
 		$parentsValues = [];
 
 		foreach($this->parents as $parent)
@@ -55,49 +66,48 @@ class DependentMultiSelect extends \Nette\Forms\Controls\MultiSelectBox implemen
 	}
 
 
+	/**
+	 * Same as Dependent::getValue(), which cannot be used directly - MultiSelectBox narrows the return type to array
+	 * @return array<int|string>
+	 */
 	public function getValue(): array
 	{
+		$this->tryLoadItems();
+
+		if(!$this->isSubmittedValueOffered())
+		{
+			return [];
+		}
+
+		if(is_array($this->tempValue) && $this->tempValue !== [])
+		{
+			return $this->tempValue;
+		}
+
 		return parent::getValue();
 	}
 
 
-	public function signalReceived($signal): void
+	public function signalReceived(string $signal): void
 	{
 		$presenter = $this->lookup(Presenter::class);
 
 		if($signal === \ModulIS\Form\Dial\SignalDial::Load)
 		{
-			$parentsNames = [];
-
-			foreach($this->parents as $parent)
-			{
-				$value = $presenter->getParameter($this->getNormalizeName($parent));
-
-				$parent->setValue($value);
-
-				$parentsNames[$parent->getName()] = $parent->getValue();
-			}
-
-			$data = $this->getDependentData([$parentsNames]);
-
-			$items = $data->getPreparedItems(is_array($this->disabled) ? $this->disabled : []);
-
-			$presenter->payload->dependentselectbox = [
-				'id' => $this->getHtmlId(),
-				'items' => $items,
-				'value' => $data->getValue(),
-				'prompt' => $this->translate($data->getPrompt()),
-				'disabledWhenEmpty' => $this->disabledWhenEmpty
-			];
-
-			$presenter->sendPayload();
+			$this->sendDependentPayload($presenter);
+		}
+		else
+		{
+			$this->signalsSignalReceived($signal);
 		}
 	}
 
 
-	public function setPrompt(string $prompt)
+	public function setPrompt(string $prompt): static
 	{
 		$this->prompt = $prompt;
+
+		return $this;
 	}
 
 

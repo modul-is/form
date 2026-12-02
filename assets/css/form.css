@@ -1,0 +1,156 @@
+/**
+ * Styles of modul-is/form on top of Bootstrap 6.
+ *
+ * Bootstrap is the base - only what it does not have belongs here.
+ * Everything goes into Bootstrap's "components" layer (validation feedback of Bootstrap lives there),
+ * so utilities and application styles (later layers) can still override it.
+ */
+@layer components
+{
+	/*
+	 * Bootstrap shows feedback only next to the invalid control - lists (form-group) and controls
+	 * inside an input group with an icon have it elsewhere, data-mis-field is the element feedback belongs to
+	 */
+	[data-mis-field]:has(.is-invalid) .invalid-feedback,
+	[data-mis-field]:has(.is-valid) .valid-feedback
+	{
+		display: block;
+	}
+
+	/*
+	 * Bootstrap 6.0.0-alpha.1 fills a themed checkbox / radio (theme-*) with the theme color even when it is not
+	 * checked - it looks checked. Unchecked state keeps the default background, the theme colors its border only.
+	 */
+	.check[class*="theme-"]:not(:checked, :indeterminate),
+	.radio[class*="theme-"]:not(:checked)
+	{
+		background-color: var(--bs-bg-body);
+		border-color: var(--bs-theme-border, var(--bs-border-color));
+	}
+
+	/*
+	 * Value bubble reuses the tooltip markup and so the z-index of tooltips - it is part of the page, not a floating layer,
+	 * with that z-index it was drawn over the sticky header and its menus (profile menu)
+	 */
+	.form-range-bubble.tooltip
+	{
+		z-index: 1;
+	}
+
+	/* value bubble is positioned above the slider - it would cover the label */
+	.form-range[data-bs-bubble]
+	{
+		margin-block-start: 2.25rem;
+	}
+
+	/*
+	 * Slider with two handles - two range inputs over each other with transparent tracks,
+	 * the track and the filled part between the handles are drawn by the wrapper
+	 */
+	.mis-range-dual
+	{
+		--mis-range-input-height: calc(var(--bs-range-thumb-height) + var(--bs-focus-ring-width) * 2);
+	}
+
+	.mis-range-dual::before
+	{
+		position: absolute;
+		inset-inline: calc(var(--bs-range-thumb-width) * 0.5);
+		top: calc((var(--mis-range-input-height) - var(--bs-range-track-height)) * 0.5);
+		height: var(--bs-range-track-height);
+		content: "";
+		background:
+			linear-gradient(
+				to right,
+				var(--bs-range-track-bg) calc(var(--mis-range-from, 0) * 100%),
+				var(--bs-range-track-fill-bg) calc(var(--mis-range-from, 0) * 100%),
+				var(--bs-range-track-fill-bg) calc(var(--mis-range-to, 1) * 100%),
+				var(--bs-range-track-bg) calc(var(--mis-range-to, 1) * 100%)
+			);
+		border-radius: var(--bs-range-track-border-radius);
+	}
+
+	.mis-range-dual > .form-range-input
+	{
+		position: relative;
+		pointer-events: none;
+	}
+
+	.mis-range-dual > .form-range-input + .form-range-input
+	{
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline: 0;
+	}
+
+	.mis-range-dual > .form-range-input::-webkit-slider-runnable-track
+	{
+		background: transparent;
+	}
+
+	.mis-range-dual > .form-range-input::-moz-range-track
+	{
+		background: transparent;
+	}
+
+	.mis-range-dual > .form-range-input::-webkit-slider-thumb
+	{
+		pointer-events: auto;
+	}
+
+	.mis-range-dual > .form-range-input::-moz-range-thumb
+	{
+		pointer-events: auto;
+	}
+
+	.mis-range-dual[data-mis-bubble]
+	{
+		margin-block-start: 2.25rem;
+	}
+
+	.mis-tooltip
+	{
+		cursor: help;
+		color: var(--bs-fg-3, currentcolor);
+	}
+
+	/*
+	 * Floating label is a flex container - spaces between the caption, the required mark and the tooltip
+	 * would collapse ("Text*"), the gap keeps them apart
+	 */
+	.form-floating > label
+	{
+		gap: 0.25em;
+	}
+
+	/*
+	 * Big lists (setRenderBig()) - Bootstrap draws the card of a checked item only, unchecked items looked like plain text.
+	 * All items have the border, the checked one is highlighted by the primary color, validation colors the border
+	 * of the card instead of the whole label.
+	 */
+	.form-field-card
+	{
+		border-color: var(--bs-border-color);
+	}
+
+	.form-field-card:has(:checked)
+	{
+		border-color: var(--bs-primary-border);
+	}
+
+	.form-field-card:has(.is-invalid)
+	{
+		border-color: var(--bs-danger-border);
+	}
+
+	.form-field-card:has(.is-valid)
+	{
+		border-color: var(--bs-success-border);
+	}
+
+	/* .form-field raises the specificity to the one of the Bootstrap validation rule (.form-field:has(.check.is-invalid) label) */
+	.form-field.form-field-card:has(.is-invalid, .is-valid) label
+	{
+		color: inherit;
+	}
+}

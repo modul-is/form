@@ -13,13 +13,15 @@ use Nette\Application\UI\Presenter;
 
 trait Dependent
 {
+	/** @var array<\Nette\Forms\Controls\BaseControl> */
 	protected array $parents = [];
 
-	private $dependentCallback;
+	/** @var ?\Closure(array<string, mixed>): mixed */
+	private ?\Closure $dependentCallback = null;
 
 	private bool $disabledWhenEmpty = false;
 
-	private $tempValue;
+	private mixed $tempValue = null;
 
 
 	public function getControl(): \Nette\Utils\Html
@@ -82,7 +84,12 @@ trait Dependent
 
 			$this->setItems($items);
 
-			$this->setPrompt($data->getPrompt() ?: $this->getPrompt());
+			$prompt = $data->getPrompt() ?: $this->getPrompt();
+
+			if($prompt)
+			{
+				$this->setPrompt($prompt);
+			}
 		}
 		else
 		{
@@ -98,6 +105,11 @@ trait Dependent
 	{
 		$this->tryLoadItems();
 
+		if(!$this->isSubmittedValueOffered())
+		{
+			return null;
+		}
+
 		if(!in_array($this->tempValue, [null, '', []], true))
 		{
 			return $this->tempValue;
@@ -107,7 +119,7 @@ trait Dependent
 	}
 
 
-	public function setValue($value): static
+	public function setValue(mixed $value): static
 	{
 		$this->tempValue = $value;
 		return $this;
@@ -118,7 +130,7 @@ trait Dependent
 	{
 		parent::setItems($items, $useKeys);
 
-		if(!in_array($this->tempValue, [null, '', []], true))
+		if(!in_array($this->tempValue, [null, '', []], true) && $this->isSubmittedValueOffered())
 		{
 			parent::setValue($this->tempValue);
 		}
@@ -127,6 +139,95 @@ trait Dependent
 	}
 
 
+	public function validate(): void
+	{
+		parent::validate();
+
+		$this->validateOffered();
+	}
+
+
+	private function validateOffered(): void
+	{
+		if($this->dependentCallback !== null)
+		{
+			$this->tryLoadItems();
+		}
+
+		if(!$this->isDisabled() && !$this->isSubmittedValueOffered())
+		{
+			$this->addError(\Nette\Forms\Validator::$messages[\Nette\Forms\Controls\SelectBox::Valid]);
+		}
+	}
+
+
+	/**
+	 * Submitted value has to be one of the items (for a dependent select the items of the submitted parents) -
+	 * a forged request or a stale page can send anything, such a value is dropped and reported by validate()
+	 */
+	private function isSubmittedValueOffered(): bool
+	{
+		$form = $this->getForm(false);
+
+		if($form === null || !$form->isAnchored() || !$form->isSubmitted())
+		{
+			return true;
+		}
+
+		/**
+		 * Items of a dependent select are not loaded while a parent is invalid - the form fails on the parent
+		 */
+		foreach($this->parents as $parent)
+		{
+			if($parent->hasErrors())
+			{
+				return true;
+			}
+		}
+
+		foreach((array) $this->getHttpData(\Nette\Forms\Form::DataText) as $value)
+		{
+			if($value !== '' && !array_key_exists($value, $this->getItems()))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+
+	/**
+	 * Handles the Load signal - sends items for current parent values to dependentSelect.js
+	 */
+	private function sendDependentPayload(Presenter $presenter): void
+	{
+		$parentsValues = [];
+
+		foreach($this->parents as $parent)
+		{
+			$parent->setValue($presenter->getParameter($this->getNormalizeName($parent)));
+
+			$parentsValues[$parent->getName()] = $parent->getValue();
+		}
+
+		$data = $this->getDependentData([$parentsValues]);
+
+		$presenter->payload->dependentselectbox = [
+			'id' => $this->getHtmlId(),
+			'items' => $data->getPreparedItems(is_array($this->disabled) ? $this->disabled : []),
+			'value' => $data->getValue(),
+			'prompt' => $this->translate($data->getPrompt() ?: $this->getPrompt()),
+			'disabledWhenEmpty' => $this->disabledWhenEmpty
+		];
+
+		$presenter->sendPayload();
+	}
+
+
+	/**
+	 * @param list<mixed> $args
+	 */
 	private function getDependentData(array $args = []): DependentData
 	{
 		if($this->dependentCallback === null)
@@ -145,9 +246,12 @@ trait Dependent
 	}
 
 
+	/**
+	 * @param callable(array<string, mixed>): DependentData $callback
+	 */
 	public function setDependentCallback(callable $callback): static
 	{
-		$this->dependentCallback = $callback;
+		$this->dependentCallback = $callback(...);
 
 		return $this;
 	}
@@ -163,6 +267,6 @@ trait Dependent
 
 	private function getNormalizeName(\Nette\Forms\Controls\BaseControl $parent): string
 	{
-		return str_replace('-', '_', $parent->getHtmlId());
+		return str_replace('-', '_', (string) $parent->getHtmlId());
 	}
 }

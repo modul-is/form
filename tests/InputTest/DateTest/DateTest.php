@@ -16,9 +16,7 @@ class DateTest extends TestCase
 
 		$form->addDate('date', 'Date');
 
-		$html = str_replace(["\t", "\n", "\r"], '', file_get_contents(__DIR__ . '/basic.latte'));
-
-		Assert::same($html, $form->getComponent('date')->render()->__toString());
+		$this->assertRender(__DIR__ . '/basic.latte', $form->getComponent('date')->render()->__toString());
 	}
 
 
@@ -29,9 +27,7 @@ class DateTest extends TestCase
 		$form->addDate('date', 'Date')
 			->setPrepend('prepend');
 
-		$html = str_replace(["\t", "\n", "\r"], '', file_get_contents(__DIR__ . '/prepend.latte'));
-
-		Assert::same($html, $form->getComponent('date')->render()->__toString());
+		$this->assertRender(__DIR__ . '/prepend.latte', $form->getComponent('date')->render()->__toString());
 	}
 
 
@@ -42,9 +38,7 @@ class DateTest extends TestCase
 		$form->addDate('date', 'Date')
 			->setAppend('append');
 
-		$html = str_replace(["\t", "\n", "\r"], '', file_get_contents(__DIR__ . '/append.latte'));
-
-		Assert::same($html, $form->getComponent('date')->render()->__toString());
+		$this->assertRender(__DIR__ . '/append.latte', $form->getComponent('date')->render()->__toString());
 	}
 
 
@@ -55,9 +49,7 @@ class DateTest extends TestCase
 		$form->addDate('date', 'Date')
 			->setIcon('user');
 
-		$html = str_replace(["\t", "\n", "\r"], '', file_get_contents(__DIR__ . '/icon.latte'));
-
-		Assert::same($html, $form->getComponent('date')->render()->__toString());
+		$this->assertRender(__DIR__ . '/icon.latte', $form->getComponent('date')->render()->__toString());
 	}
 
 
@@ -68,9 +60,7 @@ class DateTest extends TestCase
 		$form->addDate('date', 'Date')
 			->setRenderFloating();
 
-		$html = str_replace(["\t", "\n", "\r"], '', file_get_contents(__DIR__ . '/floatingLabel.latte'));
-
-		Assert::same($html, $form->getComponent('date')->render()->__toString());
+		$this->assertRender(__DIR__ . '/floatingLabel.latte', $form->getComponent('date')->render()->__toString());
 	}
 
 
@@ -82,9 +72,7 @@ class DateTest extends TestCase
 
 		$form->addDate('date', 'Date');
 
-		$html = str_replace(["\t", "\n", "\r"], '', file_get_contents(__DIR__ . '/floatingLabel.latte'));
-
-		Assert::same($html, $form->getComponent('date')->render()->__toString());
+		$this->assertRender(__DIR__ . '/floatingLabel.latte', $form->getComponent('date')->render()->__toString());
 	}
 
 
@@ -95,11 +83,9 @@ class DateTest extends TestCase
 		$form->setRenderFloating();
 
 		$form->addDate('date', 'Date')
-			->setRenderFloating(false);
+			->setRenderDefault();
 
-		$html = str_replace(["\t", "\n", "\r"], '', file_get_contents(__DIR__ . '/basic.latte'));
-
-		Assert::same($html, $form->getComponent('date')->render()->__toString());
+		$this->assertRender(__DIR__ . '/basic.latte', $form->getComponent('date')->render()->__toString());
 	}
 
 
@@ -110,9 +96,7 @@ class DateTest extends TestCase
 		$form->addDate('date', 'Date')
 			->setOption('id', 'customId');
 
-		$html = str_replace(["\t", "\n", "\r"], '', file_get_contents(__DIR__ . '/id.latte'));
-
-		Assert::same($html, $form->getComponent('date')->render()->__toString());
+		$this->assertRender(__DIR__ . '/id.latte', $form->getComponent('date')->render()->__toString());
 	}
 
 
@@ -152,6 +136,47 @@ class DateTest extends TestCase
 		$string = '';
 
 		Assert::same($string, $form->getComponent('date')->render());
+	}
+
+
+	public function testMinMaxWithDateTimeLimit()
+	{
+		$form = $this->getForm();
+
+		$date = $form->addDate('date', 'Date')
+			->addRule($form::Min, 'min', new \DateTimeImmutable('2026-01-10'))
+			->addRule($form::Max, 'max', new \DateTimeImmutable('2026-01-20'));
+
+		Assert::same('2026-01-10', $date->getControl()->min);
+		Assert::same('2026-01-20', $date->getControl()->max);
+
+		foreach(['2026-01-10' => [], '2026-01-15' => [], '2026-01-09' => ['min'], '2026-01-21' => ['max']] as $value => $errors)
+		{
+			$date->setValue($value);
+			$date->cleanErrors();
+			$date->validate();
+
+			Assert::same($errors, $date->getErrors(), $value);
+			Assert::same($value, $date->getValue());
+		}
+	}
+
+
+	public function testMinWithStringLimitOnDateTime()
+	{
+		$form = $this->getForm();
+
+		$dateTime = $form->addDateTime('datetime', 'DateTime')
+			->addRule($form::Min, 'min', '2026-01-10 12:00');
+
+		$dateTime->setValue('2026-01-10 11:00');
+		$dateTime->validate();
+		Assert::same(['min'], $dateTime->getErrors());
+
+		$dateTime->setValue('2026-01-10 13:00');
+		$dateTime->cleanErrors();
+		$dateTime->validate();
+		Assert::same([], $dateTime->getErrors());
 	}
 }
 

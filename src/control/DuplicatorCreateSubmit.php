@@ -4,9 +4,9 @@ declare(strict_types = 1);
 
 namespace ModulIS\Form\Control;
 
-use Kravcik\LatteFontAwesomeIcon\Extension;
 use ModulIS\Form\Form;
 use ModulIS\Form\FormComponent;
+use ModulIS\Form\Renderer\Bootstrap6Renderer;
 use Nette\Utils\Html;
 use function assert;
 
@@ -45,24 +45,27 @@ class DuplicatorCreateSubmit extends SubmitButton
 
 	public function getCoreControl(): Html
 	{
+		$control = $this->getControl();
+
+		/**
+		 * Adding a row never runs client-side validation - scope is taken from Nette, empty when not set
+		 */
 		$attributes = [
 			'name' => $this->getHtmlName(),
-			'value' => 'Přidat',
+			'value' => $this->translate($this->getCaption()),
 			'formnovalidate' => '',
-			'data-nette-validation-scope' => '["multiplier"]',
-			'label' => 'Přidat',
+			'data-nette-validation-scope' => $control->getAttribute('data-nette-validation-scope') ?? '[]',
 			'type' => 'submit'
 		];
 
-		$currentClass = $this->getControl()->getAttribute('class');
+		$currentClass = $control->getAttribute('class');
 
-		$icon = Extension::render($this->isDisabled() ? 'info' : 'plus');
+		$icon = Bootstrap6Renderer::of($this)->icon($this->isDisabled() ? 'info' : 'add');
 
 		$form = $this->getForm();
 		assert($form instanceof Form);
 
-		$class = 'btn' . $this->getFormButtonClass()
-			. ' btn-outline-primary btn-sm float-start'
+		$class = 'btn-outline theme-primary btn-sm'
 			. ($form->ajax ? ' ajax' : '')
 			. ($currentClass ? ' ' . $currentClass : '');
 
@@ -70,6 +73,16 @@ class DuplicatorCreateSubmit extends SubmitButton
 			->class($class)
 			->addAttributes($attributes)
 			->disabled($this->isDisabled())
-			->addHtml($icon . $this->translate($this->getCaption()));
+			->addHtml($icon)
+			->addText($this->translate($this->getCaption()));
+	}
+
+
+	/**
+	 * Duplicator buttons keep their own markup (no validation, AJAX class of the form)
+	 */
+	public function render(): Html
+	{
+		return $this->getCoreControl();
 	}
 }

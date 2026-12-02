@@ -9,9 +9,13 @@ trait Tooltip
 	protected ?string $tooltip = null;
 
 
-	public function setTooltip($text)
+	/**
+	 * Help icon with a tooltip next to the caption (plain text)
+	 */
+	public function setTooltip(?string $text): static
 	{
 		$this->tooltip = $text;
+
 		return $this;
 	}
 

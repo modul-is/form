@@ -4,23 +4,21 @@ declare(strict_types = 1);
 
 namespace ModulIS\Form;
 
+use ModulIS\Form\Enum\RenderType;
 use Nette\Application\UI\Form as UIForm;
 use Nette\ComponentModel\IContainer;
-use Nette\Forms\Controls\BaseControl;
-use Nette\Forms\Controls\DateTimeControl;
-use Nette\Forms\Controls\HiddenField;
-use Nette\Utils\DateTime;
 use Nette\Utils\Html;
 use Stringable;
-use function assert;
 
 class Form extends UIForm
 {
+	use ControlFactories;
+
 	public const GreaterEqual = UIForm::Min;
 
 	public const LessEqual = UIForm::Max;
 
-	public const Greater = '\ModulIS\Form\FormValidator::greater';
+	public const Greater = 'ModulIS\Form\FormValidator::greater';
 
 	public const Less = 'ModulIS\Form\FormValidator::less';
 
@@ -34,157 +32,53 @@ class Form extends UIForm
 
 	public bool $ajax = false;
 
-	private ?string $buttonClass = null;
-
 	public Html|string|null $title = null;
 
 	public ?string $icon = null;
 
 	public bool $noValidate = true;
 
-	public bool $renderFloating = false;
+	private static bool $defaultClientValidation = false;
 
-	private bool $renderInline = false;
+	private ?bool $clientValidation = null;
 
+	private ?string $buttonClass = null;
+
+	private ?string $size = null;
+
+	private RenderType $renderType = RenderType::Default;
+
+	/** @var array<int|string, ControlGroup> */
 	private array $groups = [];
 
-	private array $formErrors = [];
-
-	private string $defaultInputWrapClass = 'mb-3 col-12';
-
-	private array $dividerArray = [];
+	private string $defaultInputWrapClass = 'col-12';
 
 
-	public function __construct(?IContainer $parent = null, $name = null)
+	public function __construct
+	(
+		?IContainer $parent = null,
+		?string $name = null
+	)
 	{
 		parent::__construct($parent, $name);
+
+		$this->setRenderer(new Renderer\Bootstrap6Renderer);
+		$this->onRender[] = $this->prepareElement(...);
 
 		$this->addGroup();
 	}
 
 
-	public function renderForm()
+	/**
+	 * Form content without the <form> tag - the tag is rendered by {form} in formComponent.latte
+	 */
+	public function renderForm(): string
 	{
-		$groups = null;
-		$submitters = null;
-		$cardFooter = null;
-
-		foreach($this->getSubmitterArray() as $submitter)
-		{
-			$submitters .= $submitter->render();
-		}
-
-		if($submitters)
-		{
-			$cardFooter = Html::el('div')
-				->class('card-footer')
-				->setHtml($submitters);
-		}
-
-		$groupArray = $this->getGroups();
-
-		foreach($groupArray as $groupTitle => $group)
-		{
-			assert($group instanceof ControlGroup);
-			$inputs = null;
-
-			foreach($group->getInputArray() as $input)
-			{
-				/**
-				 * Duplicator container render is handled within duplicator
-				 */
-				if($input instanceof DuplicatorContainer)
-				{
-					continue;
-				}
-
-				/**
-				 * Nette form hidden input
-				 */
-				$inputs .= $input instanceof HiddenField ? $input->getControl() : $input->render();
-
-				if(array_key_exists($input->getName(), $this->dividerArray))
-				{
-					$inputs .= $this->dividerArray[$input->getName()];
-				}
-			}
-
-			if($inputs === null)
-			{
-				continue;
-			}
-
-			$row = Html::el('div')
-				->class('row')
-				->setHtml($inputs);
-
-			$cardBody = Html::el('div')
-				->class('card-body')
-				->setHtml($row);
-
-			$cardHeader = null;
-
-			if($groupTitle || $this->getTitle())
-			{
-				$groupColor = $group->getOption('color') ? ' ' . $group->getOption('color') : null;
-
-				$cardHeader = Html::el('div')
-					->class('card-header' . $groupColor)
-					->setHtml($groupTitle ?: $this->getTitle());
-			}
-
-			$content = $cardHeader . $cardBody;
-
-			/**
-			 * Last iteration - add footer with submitters
-			 */
-			if($groupTitle === array_key_last($groupArray))
-			{
-				$content .= $cardFooter;
-			}
-
-			$card = Html::el('div')
-				->class('card mt-2')
-				->setHtml($content);
-
-			if($group->getOption('id'))
-			{
-				$card->id($group->getOption('id'));
-			}
-
-			$wrapCard = Html::el('div')
-				->class($group->getClass() ?? 'col-12')
-				->setHtml($card);
-
-			$groups .= $wrapCard;
-		}
-
-		$formRow = Html::el('div')
-			->class('row')
-			->setHtml($groups);
-
-		$errorHtml = null;
-
-		if($this->getFormErrors())
-		{
-			$errorString = null;
-
-			foreach($this->getFormErrors() as $error)
-			{
-				$errorString .= $error . '<br>';
-			}
-
-			$errorHtml = Html::el('div')
-				->class('alert alert-danger')
-				->setAttribute('role', 'alert')
-				->addHtml($errorString);
-		}
-
-		return $errorHtml . $formRow;
+		return Renderer\Bootstrap6Renderer::of($this)->renderBody($this);
 	}
 
 
-	public function addGroup($caption = null, bool $setAsCurrent = true): ControlGroup
+	public function addGroup(string|Stringable|null $caption = null, bool $setAsCurrent = true): ControlGroup
 	{
 		$group = new ControlGroup;
 		$group->setOption('label', $caption);
@@ -201,25 +95,61 @@ class Form extends UIForm
 	}
 
 
-	public function getGroup($name): ?ControlGroup
+	public function getGroup(string|int $name): ?ControlGroup
 	{
 		return $this->groups[$name] ?? null;
 	}
 
 
+	/**
+	 * Parent keeps groups in a private property, therefore it has to be overridden together with addGroup()
+	 */
+	public function removeGroup(string|int|\Nette\Forms\ControlGroup $name): void
+	{
+		if($name instanceof \Nette\Forms\ControlGroup)
+		{
+			$key = array_search($name, $this->groups, true);
+		}
+		else
+		{
+			$key = isset($this->groups[$name]) ? $name : false;
+		}
+
+		if($key === false)
+		{
+			throw new \Nette\InvalidArgumentException("Group not found in form '{$this->getName()}'");
+		}
+
+		foreach($this->groups[$key]->getControls() as $control)
+		{
+			if($control instanceof \Nette\ComponentModel\IComponent)
+			{
+				$control->getParent()?->removeComponent($control);
+			}
+		}
+
+		unset($this->groups[$key]);
+	}
+
+
+	/**
+	 * @return array<int|string, ControlGroup>
+	 */
 	public function getGroups(): array
 	{
 		return $this->groups;
 	}
 
 
+	/**
+	 * @return list<Control\Button|Control\SubmitButton|Control\Link>
+	 */
 	public function getSubmitterArray(): array
 	{
 		$submitterArray = [];
 
 		foreach($this->getGroups() as $group)
 		{
-			assert($group instanceof ControlGroup);
 			$submitterArray = array_merge($submitterArray, $group->getSubmitterArray());
 		}
 
@@ -227,21 +157,20 @@ class Form extends UIForm
 	}
 
 
-	public function addError($message, bool $translate = true): void
-	{
-		$this->formErrors[] = $message;
-
-		parent::addError($message, $translate);
-	}
-
-
+	/**
+	 * Errors of the form itself (not of its controls), already translated
+	 * @return list<string|Stringable>
+	 */
 	public function getFormErrors(): array
 	{
-		return $this->formErrors;
+		return $this->getOwnErrors();
 	}
 
 
-	public function setDefaultInputWrapClass(string $defaultInputWrapClass): self
+	/**
+	 * Class of the column around every field (default col-12, see also setWidth() of the fields)
+	 */
+	public function setDefaultInputWrapClass(string $defaultInputWrapClass): static
 	{
 		$this->defaultInputWrapClass = $defaultInputWrapClass;
 
@@ -255,250 +184,39 @@ class Form extends UIForm
 	}
 
 
-	public function addHidden(string $name, $default = null): Control\Hidden
+	public function setRenderType(RenderType $renderType): static
 	{
-		return $this[$name] = (new Control\Hidden)
-			->setDefaultValue($default);
-	}
-
-
-	public function addText(string $name, $label = null, ?int $cols = null, ?int $maxLength = null): Control\TextInput
-	{
-		return $this[$name] = (new Control\TextInput($label, $maxLength))
-			->setHtmlAttribute('size', $cols);
-	}
-
-
-	public function addFloat(string $name, $label = null): Control\TextInput
-	{
-		return $this[$name] = (new Control\TextInput($label))
-			->setNullable()
-			->setHtmlType('number')
-			->setHtmlAttribute('step', 'any')
-			->addRule(self::Float);
-	}
-
-
-	public function addAutocomplete(string $name, $label = null, ?int $maxLength = null, ?array $itemArray = []): Control\AutocompleteInput
-	{
-		return $this[$name] = (new Control\AutocompleteInput($label, $maxLength, items: $itemArray ?? []))
-			->setHtmlAttribute('autocomplete', 'off')
-			->setClass('autocomplete-input');
-	}
-
-
-	public function addDate(string $name, $label = null): Control\DateTimeInput
-	{
-		$dateInput = new Control\DateTimeInput($label, DateTimeControl::TypeDate);
-
-		return $this[$name] = $dateInput->setRequired(false)
-			->setFormat('Y-m-d')
-			->addRule(fn($input) => DateTime::createFromFormat('Y-m-d', $input->getValue()), 'Vložte datum ve formátu dd.mm.yyyy');
-	}
-
-
-	public function addDateWeek(string $name, $label = null): Control\TextInput
-	{
-		return $this[$name] = (new Control\TextInput($label))
-			->setHtmlAttribute('type', 'week');
-	}
-
-
-	public function addDateTime(string $name, $label = null, bool $withSeconds = false): Control\DateTimeInput
-	{
-		$dateInput = new Control\DateTimeInput($label, DateTimeControl::TypeDateTime, $withSeconds);
-
-		return $this[$name] = $dateInput->setRequired(false)
-			->setFormat('Y-m-d H:i:s')
-			->addRule(fn($input) => DateTime::createFromFormat($withSeconds ? 'Y-m-d H:i:s' : 'Y-m-d H:i:00', $input->getValue()), 'Vložte datum ve formátu dd.mm.yyyy ' . ($withSeconds ? 'hh:mm:ss' : 'hh:mm'));
-	}
-
-
-	public function addTime(string $name, $label = null, bool $withSeconds = false): Control\DateTimeInput
-	{
-		return $this[$name] = (new Control\DateTimeInput($label, DateTimeControl::TypeTime, $withSeconds))
-			->setFormat($withSeconds ? 'H:i:00' : 'H:i');
-	}
-
-
-	public function addPassword(string $name, $label = null, ?int $cols = null, ?int $maxLength = null): Control\TextInput
-	{
-		return $this[$name] = (new Control\TextInput($label, $maxLength))
-			->setHtmlAttribute('size', $cols)
-			->setHtmlType('password');
-	}
-
-
-	public function addTextArea(string $name, $label = null, ?int $cols = null, ?int $rows = null): Control\TextArea
-	{
-		return $this[$name] = (new Control\TextArea($label))
-			->setHtmlAttribute('cols', $cols)->setHtmlAttribute('rows', $rows);
-	}
-
-
-	public function addEmail(string $name, string|Stringable|null $label = null, int $maxLength = 255): Control\TextInput
-	{
-		return $this[$name] = (new Control\TextInput($label))
-			->setRequired(false)
-			->addRule(self::Email);
-	}
-
-
-	public function addInteger(string $name, $label = null): Control\TextInput
-	{
-		return $this[$name] = (new Control\TextInput($label))
-			->setNullable()
-			->setRequired(false)
-			->addRule(self::Integer);
-	}
-
-
-	public function addCurrency(string $name, $label = null, ?string $currency = null): Control\CurrencyInput
-	{
-		$input = new Control\CurrencyInput($label);
-
-		if($currency !== null)
-		{
-			$input->setCurrency($currency);
-		}
-
-		return $this[$name] = $input;
-	}
-
-
-	public function addUpload(string $name, $label = null, $multiple = false): Control\UploadControl
-	{
-		return $this[$name] = new Control\UploadControl($label, $multiple);
-	}
-
-
-	public function addMultiUpload(string $name, $label = null): Control\UploadControl
-	{
-		return $this[$name] = new Control\UploadControl($label, true);
-	}
-
-
-	public function addCheckbox(string $name, $caption = null): Control\Checkbox
-	{
-		return $this[$name] = new Control\Checkbox($caption);
-	}
-
-
-	public function addRadioList(string $name, null|string|Stringable $label = null, ?array $items = null): Control\RadioList
-	{
-		return $this[$name] = new Control\RadioList($label, $items);
-	}
-
-
-	public function addCheckboxList(string $name, null|string|Stringable $label = null, ?array $items = null): Control\CheckboxList
-	{
-		return $this[$name] = new Control\CheckboxList($label, $items);
-	}
-
-
-	public function addSelect(string $name, null|string|Stringable $label = null, ?array $items = null, $size = null): Control\SelectBox
-	{
-		return $this[$name] = (new Control\SelectBox($label, $items))
-			->setHtmlAttribute('size', $size > 1 ? (int) $size : null);
-	}
-
-
-	public function addMultiSelect(string $name, null|string|Stringable $label = null, ?array $items = null, $size = null): Control\MultiSelectBox
-	{
-		return $this[$name] = (new Control\MultiSelectBox($label, $items))
-			->setHtmlAttribute('size', $size > 1 ? (int) $size : null);
-	}
-
-
-	public function addSubmit(string $name, Stringable|string|null $caption = null, ?\Closure $onSubmit = null): Control\SubmitButton
-	{
-		return $this[$name] = (new Control\SubmitButton($caption))
-			->setIcon('save')
-			->setColor('success');
-	}
-
-
-	public function addButton(string $name, $caption = ''): Control\Button
-	{
-		return $this[$name] = new Control\Button($caption);
-	}
-
-
-	public function addLink(string $name, $caption = ''): Control\Link
-	{
-		return $this[$name] = new Control\Link($caption);
-	}
-
-
-	public function addDependentSelect(string $name, $label = null, ?array $parents = [], ?callable $dependentCallback = null): Control\DependentSelect
-	{
-		return $this[$name] = new Control\DependentSelect($label, $parents, $dependentCallback);
-	}
-
-
-	public function addDependentMultiSelect(string $name, $label = null, ?array $parents = [], ?callable $dependentCallback = null): Control\DependentMultiSelect
-	{
-		return $this[$name] = new Control\DependentMultiSelect($label, $parents, $dependentCallback);
-	}
-
-
-	public function addWhisperer(string $name, $label = null, array $items = []): Control\Whisperer
-	{
-		return $this[$name] = (new Control\Whisperer($label, isset($items['']) ? $items : ['' => ''] + $items))
-			->setHtmlAttribute('data-placeholder', 'Vyberte')
-			->checkDefaultValue(false);
-	}
-
-
-	public function addDuplicator($name, $factory, $copyNumber = 1, $forceDefault = false): Control\Duplicator
-	{
-		$duplicator = new Control\Duplicator($factory, $copyNumber, $forceDefault);
-
-		$duplicator->setCurrentGroup($this->getCurrentGroup());
-
-		return $this[$name] = $duplicator;
-	}
-
-
-	public function addMultiWhisperer(string $name, $label = null, ?array $items = null): Control\MultiWhisperer
-	{
-		return $this[$name] = (new Control\MultiWhisperer($label, isset($items['']) ? $items : ['' => ''] + $items))
-			->setHtmlAttribute('class', 'form-control-chosen')
-			->setHtmlAttribute('data-placeholder', 'Vyberte');
-	}
-
-
-	public function addDivider(Html|string $content, ?string $previousControl = null): void
-	{
-		if(!$previousControl)
-		{
-			$controlArray = iterator_to_array($this->getControls());
-			$lastControl = end($controlArray);
-
-			assert($lastControl instanceof BaseControl || $lastControl === false);
-
-			$previousControl = $lastControl ? $lastControl->getName() : null;
-		}
-
-		$this->dividerArray[$previousControl] = $content;
-	}
-
-
-	public function setRenderInline(bool $renderInline = true): self
-	{
-		$this->renderInline = $renderInline;
+		$this->renderType = $renderType;
 
 		return $this;
 	}
 
 
-	public function getRenderInline(): bool
+	public function setRenderDefault(): static
 	{
-		return $this->renderInline;
+		return $this->setRenderType(RenderType::Default);
 	}
 
 
-	public function setAjax(bool $ajax = true): self
+	public function setRenderFloating(): static
+	{
+		return $this->setRenderType(RenderType::Floating);
+	}
+
+
+	public function setRenderInline(): static
+	{
+		return $this->setRenderType(RenderType::Inline);
+	}
+
+
+	public function getRenderType(): RenderType
+	{
+		return $this->renderType;
+	}
+
+
+	public function setAjax(bool $ajax = true): static
 	{
 		$this->ajax = $ajax;
 
@@ -506,7 +224,7 @@ class Form extends UIForm
 	}
 
 
-	public function setTitle(string|Html $title): self
+	public function setTitle(string|Html $title): static
 	{
 		$this->title = $title;
 
@@ -520,7 +238,10 @@ class Form extends UIForm
 	}
 
 
-	public function setColor(string $color): self
+	/**
+	 * Theme color of the cards which have no color of their own
+	 */
+	public function setColor(string $color): static
 	{
 		$this->color = $color;
 
@@ -528,7 +249,7 @@ class Form extends UIForm
 	}
 
 
-	public function setIcon(string $icon): self
+	public function setIcon(string $icon): static
 	{
 		$this->icon = $icon;
 
@@ -540,7 +261,7 @@ class Form extends UIForm
 	 * Default class(es) for all form buttons (e.g. "rounded rounded-4").
 	 * Priority: setClass() on the button overrides this.
 	 */
-	public function setButtonClass(string $class): self
+	public function setButtonClass(string $class): static
 	{
 		$this->buttonClass = $class;
 
@@ -554,7 +275,33 @@ class Form extends UIForm
 	}
 
 
-	public function setNoValidate(bool $noValidate = true): self
+	/**
+	 * Size of all inputs and buttons - sm or lg (a control may override it by its own setSize())
+	 */
+	public function setSize(?string $size): static
+	{
+		if($size !== null && !in_array($size, ['sm', 'lg'], true))
+		{
+			throw new \Nette\InvalidArgumentException("Size has to be 'sm' or 'lg', '$size' given.");
+		}
+
+		$this->size = $size;
+
+		return $this;
+	}
+
+
+	public function getSize(): ?string
+	{
+		return $this->size;
+	}
+
+
+	/**
+	 * Without client side validation (default) the browser does not validate the form either (novalidate),
+	 * false lets it check HTML attributes like required
+	 */
+	public function setNoValidate(bool $noValidate = true): static
 	{
 		$this->noValidate = $noValidate;
 
@@ -562,31 +309,59 @@ class Form extends UIForm
 	}
 
 
-	public function setRenderFloating(bool $renderFloating = true): self
+	/**
+	 * Default for all forms of the application - false (default) means the rules are checked by the server only
+	 */
+	public static function setDefaultClientValidation(bool $clientValidation): void
 	{
-		$this->renderFloating = $renderFloating;
+		self::$defaultClientValidation = $clientValidation;
+	}
+
+
+	/**
+	 * Rules are checked by nette-forms on the client before the form is sent. Off by default - the form is validated
+	 * by the server only, so all errors (also of rules the client does not know) come at once.
+	 * Toggles (addCondition()->toggle()) work in both cases.
+	 */
+	public function setClientValidation(bool $clientValidation = true): static
+	{
+		$this->clientValidation = $clientValidation;
 
 		return $this;
 	}
 
 
-	public function getRenderFloating(): bool
+	public function isClientValidation(): bool
 	{
-		return $this->renderFloating;
+		return $this->clientValidation ?? self::$defaultClientValidation;
 	}
 
 
-	public function addContainer($name): Container
+	/**
+	 * Attributes of the <form> element - set right before rendering, so the setters may be called in any order
+	 */
+	private function prepareElement(): void
 	{
-		$control = new Container;
+		$element = $this->getElementPrototype();
 
-		$control->currentGroup = $this->currentGroup;
-
-		if($this->currentGroup !== null)
+		if($this->ajax)
 		{
-			$this->currentGroup->add($control);
+			$element->appendAttribute('class', 'ajax');
 		}
 
-		return $this[$name] = $control;
+		/**
+		 * nette-forms skips a form with novalidate - with client validation it sets novalidate itself
+		 * and validates on submit, assets/js skips forms marked as validated by the server
+		 */
+		if($this->isClientValidation())
+		{
+			$element->setAttribute('novalidate', null);
+			$element->setAttribute('data-mis-validate', null);
+		}
+		else
+		{
+			$element->setAttribute('novalidate', $this->noValidate ?: null);
+			$element->setAttribute('data-mis-validate', 'server');
+		}
 	}
 }

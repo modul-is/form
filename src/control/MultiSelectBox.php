@@ -7,20 +7,9 @@ namespace ModulIS\Form\Control;
 use ModulIS\Form\Helper;
 use Nette\Application\UI\SignalReceiver;
 
-class MultiSelectBox extends \Nette\Forms\Controls\MultiSelectBox implements Renderable, Signalable, SignalReceiver
+class MultiSelectBox extends \Nette\Forms\Controls\MultiSelectBox implements InputField, Signalable, SignalReceiver
 {
-	use Helper\InputGroup;
-	use Helper\Color;
-	use Helper\Tooltip;
-	use Helper\ControlPart;
-	use Helper\Label;
-	use Helper\InputCoreControl;
-	use Helper\AutoRenderSkip;
-	use Helper\Template;
-	use Helper\Validation;
-	use Helper\WrapControl;
-	use Helper\RenderInline;
-	use Helper\ControlClass;
+	use Helper\Field;
 	use Helper\Signals;
-	use Helper\RenderBasic;
+	use Helper\Combobox;
 }

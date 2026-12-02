@@ -6,39 +6,35 @@ namespace ModulIS\Form\Control;
 
 use Nette\Utils\Html;
 
+/**
+ * Multiselect with a search (combobox)
+ */
 class MultiWhisperer extends MultiSelectBox
 {
-	public function getCoreControl(): Html
+	/**
+	 * @param ?array<mixed> $items
+	 */
+	public function __construct
+	(
+		string|\Stringable|null $label = null,
+		?array $items = null
+	)
 	{
-		$input = $this->getControl();
+		parent::__construct($label, $items);
 
-		$validationClass = $this->getValidationClass();
-		$validationFeedBack = $this->getValidationFeedback();
-
-		$chosenClass = $this->isRequired() ? ' form-control-chosen-required' : ' form-control-chosen';
-
-		$input->addAttributes(['class' => 'form-control ' . $input->getAttribute('class') . ($validationClass ? ' ' . $validationClass : null) . $chosenClass]);
-
-		if($this->hasSignal())
-		{
-			$this->addSignalsToInput($input);
-		}
-
-		return Html::el('div')->class('input-group')
-			->addHtml($this->getPrepend() . $input . $this->getAppend() . $validationFeedBack);
+		$this->setSearch();
 	}
 
 
-	public function validate(): void
+	public function getControl(): Html
 	{
-		parent::validate();
+		$control = parent::getControl();
 
-		foreach($this->getRules() as $rule)
+		if($control->getAttribute('data-placeholder'))
 		{
-			if($rule->validator == \ModulIS\Form\Form::Filled && !$this->getValue())
-			{
-				$this->addError(\Nette\Forms\Validator::formatMessage($rule, true), false);
-			}
+			$control->setAttribute('data-placeholder', $this->translate($control->getAttribute('data-placeholder')));
 		}
+
+		return $control;
 	}
 }

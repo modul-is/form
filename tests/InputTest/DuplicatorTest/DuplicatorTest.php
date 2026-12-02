@@ -29,9 +29,7 @@ class DuplicatorTest extends TestCase
 
 		$duplicator->setValues([['text' => 'Text']]);
 
-		$html = str_replace(["\t", "\n", "\r"], '', file_get_contents(__DIR__ . '/basic.latte'));
-
-		Assert::same($html, $form->getComponent('duplicator')->render()->__toString());
+		$this->assertRender(__DIR__ . '/basic.latte', $form->getComponent('duplicator')->render()->__toString());
 	}
 
 
@@ -82,6 +80,21 @@ class DuplicatorTest extends TestCase
 		$string = '';
 
 		Assert::same($string, $form->getComponent('duplicator')->render());
+	}
+
+
+	public function testSetValuesWithoutForm()
+	{
+		$duplicator = new \ModulIS\Form\Control\Duplicator(function(\ModulIS\Form\DuplicatorContainer $container)
+		{
+			$container->addText('text', 'text');
+		});
+
+		$duplicator->setValues([['text' => 'First'], ['text' => 'Second']]);
+
+		Assert::count(2, $duplicator->getContainers());
+		Assert::same('First', $duplicator->getComponent('0')->getComponent('text')->getValue());
+		Assert::same('Second', $duplicator->getComponent('1')->getComponent('text')->getValue());
 	}
 }
 

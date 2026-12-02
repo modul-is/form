@@ -6,7 +6,6 @@ namespace ModulIS\Form\Helper;
 
 use ModulIS\Form\Form;
 use Nette\Utils\Html;
-use function assert;
 
 trait WrapControl
 {
@@ -16,10 +15,13 @@ trait WrapControl
 
 	protected ?string $rowClass = null;
 
+	/** @var array<string, int> breakpoint => columns */
+	protected array $width = [];
+
 	protected ?Html $wrapControl = null;
 
 
-	public function setLabelWrapClass(string $class): self
+	public function setLabelWrapClass(string $class): static
 	{
 		$this->labelClass = $class;
 
@@ -33,7 +35,7 @@ trait WrapControl
 	}
 
 
-	public function setInputWrapClass(string $class): self
+	public function setInputWrapClass(string $class): static
 	{
 		$this->inputClass = $class;
 
@@ -47,7 +49,7 @@ trait WrapControl
 	}
 
 
-	public function setRowClass(string $class): self
+	public function setRowClass(string $class): static
 	{
 		$this->rowClass = $class;
 
@@ -55,7 +57,16 @@ trait WrapControl
 	}
 
 
-	public function setWrapClass(string $class): self
+	public function getRowClass(): ?string
+	{
+		return $this->rowClass;
+	}
+
+
+	/**
+	 * Replaces the whole class of the wrapper (default is set by Form::setDefaultInputWrapClass())
+	 */
+	public function setWrapClass(string $class): static
 	{
 		$this->getWrapControl()
 			->setAttribute('class', $class);
@@ -64,7 +75,7 @@ trait WrapControl
 	}
 
 
-	public function setWrapId(string $id): self
+	public function setWrapId(string $id): static
 	{
 		$this->getWrapControl()
 			->setAttribute('id', $id);
@@ -73,12 +84,30 @@ trait WrapControl
 	}
 
 
+	/**
+	 * Width of the field in grid columns - an int is the width from the md breakpoint up (full width below it),
+	 * an array sets it per breakpoint, e.g. ['md' => 6, 'xl' => 4]. Empty breakpoint '' means all screens.
+	 *
+	 * @param int|array<string, int> $width
+	 */
+	public function setWidth(int|array $width): static
+	{
+		$this->width = is_int($width) ? ['md' => $width] : $width;
+
+		return $this;
+	}
+
+
+	/**
+	 * Prototype of the wrapper - holds only what was set by setWrapClass()/setWrapId().
+	 * Use createWrap() for rendering, otherwise repeated render() would fill the prototype twice.
+	 */
 	public function getWrapControl(): Html
 	{
 		if(!$this->wrapControl)
 		{
 			$form = $this->getForm();
-			assert($form instanceof Form);
+			\assert($form instanceof Form);
 
 			$this->wrapControl = Html::el('div')
 				->class($form->getDefaultInputWrapClass());
@@ -88,43 +117,23 @@ trait WrapControl
 	}
 
 
-	public function renderWrap(): Html
+	/**
+	 * Fresh wrapper for one render - keeps id and classes of the prototype, adds width classes
+	 */
+	public function createWrap(?string $class = null): Html
 	{
-		$form = $this->getForm();
-		assert($form instanceof Form);
+		$wrap = clone $this->getWrapControl();
 
-		$label = $this->getCoreLabel();
-		$input = $this->getCoreControl();
-
-		$inputClass = 'align-self-center';
-		$labelClass = 'align-self-center';
-
-		if(($this->getRenderInline() ?? $form->getRenderInline()) === true)
+		foreach($this->width as $breakpoint => $columns)
 		{
-			$inputClass .= $this->inputClass ? ' ' . $this->inputClass : ' col-sm-12';
-			$labelClass .= $this->labelClass ? ' ' . $this->labelClass : ' col-sm-12';
-		}
-		else
-		{
-			$inputClass .= $this->inputClass ? ' ' . $this->inputClass : ' col-sm-8';
-			$labelClass .= $this->labelClass ? ' ' . $this->labelClass : ' col-sm-4';
+			$wrap->appendAttribute('class', ($breakpoint === '' ? '' : $breakpoint . ':') . 'col-' . $columns);
 		}
 
-		$labelDiv = Html::el('div')
-			->class($labelClass)
-			->addHtml($label);
+		if($class)
+		{
+			$wrap->appendAttribute('class', $class);
+		}
 
-		$inputDiv = Html::el('div')
-			->class($inputClass)
-			->addHtml($input);
-
-		$rowClass = $this->rowClass ?? 'row';
-
-		$rowDiv = Html::el('div')
-			->class($rowClass)
-			->addHtml($labelDiv . $inputDiv);
-
-		return $this->getWrapControl()
-			->addHtml($rowDiv);
+		return $wrap;
 	}
 }

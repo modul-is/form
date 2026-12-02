@@ -9,31 +9,29 @@ abstract class FormComponent extends \Nette\Application\UI\Control
 	protected bool $renderManually = false;
 
 
-	protected function beforeRender()
+	protected function beforeRender(): void
 	{
 	}
 
 
-	public function render()
+	public function render(): void
 	{
 		$this->beforeRender();
 
 		$reflection = new \Nette\Application\UI\ComponentReflection(self::class);
 
-		$template = $this->getLatteName($reflection->getFileName());
+		$template = $this->getLatteName($this->getClassFileName($reflection));
 
 		if($this->renderManually)
 		{
-			/* @phpstan-ignore-next-line */
 			$this->template->formTemplatePath = $template;
-			$this->template->setFile($this->getLatteName($this->getReflection()->getFileName()));
+			$this->template->setFile($this->getLatteName($this->getClassFileName($this->getReflection())));
 		}
 		else
 		{
 			$this->template->setFile($template);
 		}
 
-		/* @phpstan-ignore-next-line */
 		$this->template->form = $this->getComponent('form');
 		$this->template->render();
 	}
@@ -42,6 +40,22 @@ abstract class FormComponent extends \Nette\Application\UI\Control
 	protected function setRenderManually(bool $renderManually): void
 	{
 		$this->renderManually = $renderManually;
+	}
+
+
+	/**
+	 * @param \ReflectionClass<object> $reflection
+	 */
+	private function getClassFileName(\ReflectionClass $reflection): string
+	{
+		$fileName = $reflection->getFileName();
+
+		if($fileName === false)
+		{
+			throw new \Nette\InvalidStateException('Class ' . $reflection->getName() . ' is not defined in a file.');
+		}
+
+		return $fileName;
 	}
 
 
@@ -61,13 +75,13 @@ abstract class FormComponent extends \Nette\Application\UI\Control
 
 
 	/**
-	 * Magic fucntion for render functions, render latte file with the same name as component and name of called function
+	 * Magic function for render functions, render latte file with the same name as component and name of called function
 	 */
-	public function __call($name, $arguments)
+	public function __call(string $name, array $arguments)
 	{
 		if(str_starts_with($name, 'render'))
 		{
-			$array = explode(DIRECTORY_SEPARATOR, $this->getReflection()->getFileName());
+			$array = explode(DIRECTORY_SEPARATOR, $this->getClassFileName($this->getReflection()));
 
 			end($array);
 

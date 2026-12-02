@@ -9,50 +9,48 @@ use ModulIS\Form\Helper;
 use Nette\Application\UI\Presenter;
 use Nette\Utils\Html;
 
-class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Renderable, FloatingRenderable, Signalable, \Nette\Application\UI\SignalReceiver
+class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements InputField, HasSuggestions, Signalable, \Nette\Application\UI\SignalReceiver
 {
-	use Helper\InputGroup;
-	use Helper\Color;
-	use Helper\Tooltip;
-	use Helper\ControlPart;
-	use Helper\Label;
-	use Helper\InputCoreControl;
-	use Helper\AutoRenderSkip;
-	use Helper\Template;
-	use Helper\RenderFloating;
-	use Helper\Validation;
+	use Helper\Field;
+	use Helper\Suggestions;
 	use Helper\Signals
 	{
 		setOnChangeCallback as public signalsSetOnChangeCallback;
+		signalReceived as public signalsSignalReceived;
 	}
-	use Helper\WrapControl;
-	use Helper\RenderInline;
-	use Helper\ControlClass;
-	use Helper\RenderBasic;
 
-	public $onSearchChangeCallback;
+	/** @var ?\Closure(mixed, array<string, mixed>): mixed */
+	public ?\Closure $onSearchChangeCallback = null;
 
-	public $onSelectCallback;
+	/** @var ?\Closure(mixed, array<mixed>): void */
+	public ?\Closure $onSelectCallback = null;
 
+	/** @var array<\Nette\Forms\Controls\BaseControl> */
 	private array $parents = [];
 
 	private ?string $prompt = null;
 
-	private array $items = [];
 
-
-	public function __construct($label = null, ?int $maxLength = null, ?array $items = null)
+	/**
+	 * @param ?array<mixed> $items
+	 */
+	public function __construct
+	(
+		string|\Stringable|null $label = null,
+		?int $maxLength = null,
+		?array $items = null
+	)
 	{
 		parent::__construct($label, $maxLength);
 
-		if(isset($items))
+		if($items)
 		{
-			$this->items = $items;
+			$this->setSuggestions($items, false);
 		}
 	}
 
 
-	public function setPrompt(string $prompt): self
+	public function setPrompt(string $prompt): static
 	{
 		$this->prompt = $prompt;
 
@@ -60,14 +58,17 @@ class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Rende
 	}
 
 
-	public function setOnSelectCallback(callable $callback): self
+	/**
+	 * @param callable(mixed, array<mixed>): void $callback
+	 */
+	public function setOnSelectCallback(callable $callback): static
 	{
 		if($this->onChangeCallback !== null)
 		{
 			throw new \Nette\InvalidStateException('Cannot use onSelectCallback and onChangeCallback together for input "' . $this->getName() . '"');
 		}
 
-		$this->onSelectCallback = $callback;
+		$this->onSelectCallback = $callback(...);
 
 		return $this;
 	}
@@ -84,15 +85,21 @@ class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Rende
 	}
 
 
-	public function setOnSearchChangeCallback(callable $callback): self
+	/**
+	 * @param callable(mixed, array<string, mixed>): array<int|string, mixed> $callback
+	 */
+	public function setOnSearchChangeCallback(callable $callback): static
 	{
-		$this->onSearchChangeCallback = $callback;
+		$this->onSearchChangeCallback = $callback(...);
 
 		return $this;
 	}
 
 
-	public function setParents(array $parents): self
+	/**
+	 * @param array<\Nette\Forms\Controls\BaseControl> $parents
+	 */
+	public function setParents(array $parents): static
 	{
 		$this->parents = $parents;
 
@@ -100,7 +107,7 @@ class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Rende
 	}
 
 
-	public function signalReceived($signal): void
+	public function signalReceived(string $signal): void
 	{
 		$presenter = $this->lookup(Presenter::class);
 
@@ -108,7 +115,7 @@ class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Rende
 		{
 			if(!is_callable($this->onSearchChangeCallback))
 			{
-				throw new \Nette\InvalidStateException('On change callback not set.');
+				throw new \Nette\InvalidStateException('OnSearchChange callback not set for input "' . $this->getName() . '"');
 			}
 
 			$parentArray = [];
@@ -119,7 +126,7 @@ class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Rende
 
 				foreach($this->parents as $parent)
 				{
-					$parentArray[$parent->getName()] = $parentValueArray[$this->getNormalizeName($parent)];
+					$parentArray[$parent->getName()] = $parentValueArray[$this->getNormalizeName($parent)] ?? null;
 				}
 			}
 			$data = call_user_func_array($this->onSearchChangeCallback, [$presenter->getParameter('param'), $parentArray]);
@@ -137,14 +144,10 @@ class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Rende
 		{
 			if(!is_callable($this->onSelectCallback))
 			{
-				throw new \Nette\InvalidStateException('OnSelect callback not set.');
+				throw new \Nette\InvalidStateException('OnSelect callback not set for input "' . $this->getName() . '"');
 			}
 
-			$currentValues = [];
-
-			parse_str($presenter->getParameter('formdata'), $currentValues);
-
-			call_user_func_array($this->onSelectCallback, [$presenter->getParameter('selected'), array_filter($currentValues)]);
+			call_user_func_array($this->onSelectCallback, [$presenter->getParameter('selected'), Helper\FormData::parse($presenter->getParameter('formdata'))]);
 
 			/**
 			 * If there is no snippet to redraw -> send empty response
@@ -159,13 +162,18 @@ class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Rende
 			$value = $presenter->getParameter('value');
 			$inputName = $presenter->getParameter('input');
 
-			$currentValues = [];
+			if($this->onFocusOutCallback === null)
+			{
+				throw new \Nette\InvalidStateException('OnFocusOut callback not set for input "' . $this->getName() . '"');
+			}
 
-			parse_str($presenter->getParameter('formdata'), $currentValues);
-
-			call_user_func_array($this->onFocusOutCallback, [$value, $inputName, array_filter($currentValues)]);
+			call_user_func_array($this->onFocusOutCallback, [$value, $inputName, Helper\FormData::parse($presenter->getParameter('formdata'))]);
 
 			$presenter->sendPayload();
+		}
+		else
+		{
+			$this->signalsSignalReceived($signal);
 		}
 	}
 
@@ -192,10 +200,6 @@ class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Rende
 		{
 			$control->attrs['data-autocomplete'] = $presenter->link($this->lookupPath(Presenter::class) . self::NameSeparator . SignalDial::OnSearchChange . '!');
 		}
-		else
-		{
-			$control->attrs['data-autocomplete-items'] = $this->prepareData($this->items);
-		}
 
 		if($this->onSelectCallback !== null)
 		{
@@ -203,18 +207,26 @@ class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Rende
 		}
 
 		$control->attrs['data-autocomplete-delay'] = 200;
-		$control->attrs['data-autocomplete-label'] = $this->prompt;
+
+		if($this->prompt !== null && $control->getAttribute('placeholder') === null)
+		{
+			$control->placeholder($this->translate($this->prompt));
+		}
 
 		return $control;
 	}
 
 
-	private function getNormalizeName(\Nette\Forms\Controls\BaseControl $parent)
+	private function getNormalizeName(\Nette\Forms\Controls\BaseControl $parent): string
 	{
-		return str_replace('-', '_', $parent->getHtmlId());
+		return str_replace('-', '_', (string) $parent->getHtmlId());
 	}
 
 
+	/**
+	 * @param array<int|string, mixed> $data
+	 * @return list<array{value: string, data: int|string}>
+	 */
 	private function prepareData(array $data): array
 	{
 		$array = [];
@@ -228,13 +240,8 @@ class AutocompleteInput extends \Nette\Forms\Controls\TextInput implements Rende
 	}
 
 
-	public function getCoreControl()
+	public function hasRemoteSuggestions(): bool
 	{
-		$input = $this->getControl();
-
-		$input->addAttributes(['class' => 'form-control autocomplete-input ' . $input->getAttribute('class') . ' ' . $this->getValidationClass()]);
-
-		return Html::el('div')->class('input-group')
-			->addHtml($this->getPrepend() . $input . $this->getAppend() . $this->getValidationFeedback());
+		return $this->onSearchChangeCallback !== null;
 	}
 }

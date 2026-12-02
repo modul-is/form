@@ -6,7 +6,7 @@ namespace ModulIS\Form\Helper;
 
 trait ControlClass
 {
-	public function setClass(string $class): self
+	public function setClass(string $class): static
 	{
 		$this->setHtmlAttribute('class', $class);
 
@@ -14,7 +14,7 @@ trait ControlClass
 	}
 
 
-	public function getClass()
+	public function getClass(): mixed
 	{
 		return $this->getControl()->getAttribute('class');
 	}

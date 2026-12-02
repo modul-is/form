@@ -9,10 +9,16 @@ trait AutoRenderSkip
 	protected bool $autoRenderSkip = false;
 
 
-	public function setAutoRenderSkip(bool $autoRenderSkip = true): self
+	public function setAutoRenderSkip(bool $autoRenderSkip = true): static
 	{
 		$this->autoRenderSkip = $autoRenderSkip;
 
 		return $this;
+	}
+
+
+	public function isAutoRenderSkip(): bool
+	{
+		return $this->autoRenderSkip;
 	}
 }

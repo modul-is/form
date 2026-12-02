@@ -7,37 +7,49 @@ namespace ModulIS\Form\Control;
 use ModulIS\Form\Dial\SignalDial;
 use Nette\Application\UI\Presenter;
 use Nette\Utils\Html;
-use Nette\Utils\Strings;
 
+/**
+ * Select with a search - items are filtered on the client, or loaded from the server with setOnSearchChangeCallback()
+ */
 class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceiver
 {
 	use \ModulIS\Form\Helper\Dependent;
 
-	private $onSelectCallback;
+	/** @var ?\Closure(mixed, array<mixed>): void */
+	private ?\Closure $onSelectCallback = null;
 
-	private $onSearchChangeCallback;
-
-	private ?string $noResultMessage = null;
+	/** @var ?\Closure(mixed, array<string, mixed>): array<int|string, mixed> */
+	private ?\Closure $onSearchChangeCallback = null;
 
 	private int|string|null $dividerValue = null;
 
 
-	public function __construct($label = null, ?array $items = null)
+	/**
+	 * @param ?array<mixed> $items
+	 */
+	public function __construct
+	(
+		string|\Stringable|null $label = null,
+		?array $items = null
+	)
 	{
 		parent::__construct($label, $items);
 
-		$this->controlClass = 'form-control-chosen';
+		$this->setSearch();
 	}
 
 
-	public function setOnSelectCallback(callable $callback): self
+	/**
+	 * @param callable(mixed, array<mixed>): void $callback
+	 */
+	public function setOnSelectCallback(callable $callback): static
 	{
 		if($this->onChangeCallback !== null)
 		{
 			throw new \Nette\InvalidStateException('Cannot use onSelectCallback and onChangeCallback together for input "' . $this->getName() . '"');
 		}
 
-		$this->onSelectCallback = $callback;
+		$this->onSelectCallback = $callback(...);
 
 		return $this;
 	}
@@ -54,15 +66,21 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 	}
 
 
-	public function setOnSearchChangeCallback(callable $callback): self
+	/**
+	 * @param callable(mixed, array<string, mixed>): array<int|string, mixed> $callback
+	 */
+	public function setOnSearchChangeCallback(callable $callback): static
 	{
-		$this->onSearchChangeCallback = $callback;
+		$this->onSearchChangeCallback = $callback(...);
 
 		return $this;
 	}
 
 
-	public function setParents(array $parents): self
+	/**
+	 * @param array<\Nette\Forms\Controls\BaseControl> $parents
+	 */
+	public function setParents(array $parents): static
 	{
 		$this->parents = $parents;
 
@@ -70,7 +88,7 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 	}
 
 
-	public function signalReceived($signal): void
+	public function signalReceived(string $signal): void
 	{
 		$presenter = $this->lookup(Presenter::class);
 
@@ -81,32 +99,9 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 
 		if($signal === SignalDial::Load)
 		{
-			$parentsNames = [];
-
-			foreach($this->parents as $parent)
-			{
-				$value = $presenter->getParameter($this->getNormalizeName($parent));
-
-				$parent->setValue($value);
-
-				$parentsNames[$parent->getName()] = $parent->getValue();
-			}
-
-			$data = $this->getDependentData([$parentsNames]);
-
-			$items = $data->getPreparedItems(is_array($this->disabled) ? $this->disabled : []);
-
-			$presenter->payload->dependentselectbox = [
-				'id' => $this->getHtmlId(),
-				'items' => $items,
-				'value' => $data->getValue(),
-				'prompt' => $this->translate($data->getPrompt()),
-				'disabledWhenEmpty' => $this->disabledWhenEmpty
-			];
-
-			$presenter->sendPayload();
+			$this->sendDependentPayload($presenter);
 		}
-		elseif($signal == SignalDial::OnSearchChange)
+		elseif($signal === SignalDial::OnSearchChange)
 		{
 			if(!is_callable($this->onSearchChangeCallback))
 			{
@@ -121,11 +116,14 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 
 				foreach($this->parents as $parent)
 				{
-					$parentArray[$parent->getName()] = $parentValueArray[$this->getNormalizeName($parent)];
+					$parentArray[$parent->getName()] = $parentValueArray[$this->getNormalizeName($parent)] ?? null;
 				}
 			}
 
-			$data = ['' => ''] + call_user_func_array($this->onSearchChangeCallback, [$presenter->getParameter('param'), $parentArray]);
+			/**
+			 * Selected options are kept by combobox.js, the found items are added to them
+			 */
+			$data = call_user_func_array($this->onSearchChangeCallback, [$presenter->getParameter('param'), $parentArray]);
 
 			$presenter->payload->suggestions = [];
 
@@ -136,18 +134,14 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 
 			$presenter->sendPayload();
 		}
-		elseif($signal == SignalDial::OnSelect)
+		elseif($signal === SignalDial::OnSelect)
 		{
 			if(!is_callable($this->onSelectCallback))
 			{
 				throw new \Nette\InvalidStateException('OnSelect callback not set for input "' . $this->getName() . '"');
 			}
 
-			$currentValues = [];
-
-			parse_str($presenter->getParameter('formdata'), $currentValues);
-
-			call_user_func_array($this->onSelectCallback, [$presenter->getParameter('selected'), array_filter($currentValues)]);
+			call_user_func_array($this->onSelectCallback, [$presenter->getParameter('selected'), \ModulIS\Form\Helper\FormData::parse($presenter->getParameter('formdata'))]);
 
 			/**
 			 * If there is no snippet to redraw -> send empty response
@@ -182,6 +176,14 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 			$this->tryLoadItems();
 		}
 
+		/**
+		 * Items found by the AJAX search are unknown on the server - the application has to check such a value
+		 */
+		if($this->onSearchChangeCallback === null && !$this->isSubmittedValueOffered())
+		{
+			return null;
+		}
+
 		if(!in_array($this->tempValue, [null, '', []], true))
 		{
 			return $this->tempValue;
@@ -193,12 +195,22 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 
 	public function getControl(): Html
 	{
+		/**
+		 * Items have to be loaded before parent builds the options
+		 */
+		if($this->dependentCallback !== null)
+		{
+			$this->tryLoadItems();
+		}
+
 		$control = parent::getControl();
 
 		if($this->dividerValue !== '' && $this->dividerValue !== null)
 		{
 			$control = $this->addDividerToOption($control);
 		}
+
+		$this->addSearchedOption($control);
 
 		$presenter = $this->lookup(Presenter::class);
 
@@ -216,8 +228,6 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 
 		if($this->dependentCallback !== null)
 		{
-			$this->tryLoadItems();
-
 			$control->setAttribute('data-dependentselectbox', $presenter->link($this->getLinkPath(SignalDial::Load)));
 		}
 
@@ -236,12 +246,48 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 			$this->addSignalsToInput($control);
 		}
 
-		if($this->noResultMessage !== null)
+		if($control->getAttribute('data-placeholder'))
 		{
-			$control->attrs['no-result-message'] = $this->noResultMessage;
+			$control->setAttribute('data-placeholder', $this->translate($control->getAttribute('data-placeholder')));
 		}
 
 		return $control;
+	}
+
+
+	/**
+	 * Item found by the AJAX search is not among the items of the server, so a redrawn form (validation error)
+	 * would lose it - the option is rendered again from the submitted value and its label sent by combobox.js
+	 */
+	private function addSearchedOption(Html $control): void
+	{
+		$form = $this->getForm(false);
+
+		if($this->onSearchChangeCallback === null || $form === null || !$form->isAnchored() || !$form->isSubmitted())
+		{
+			return;
+		}
+
+		$value = $this->getValue();
+
+		if(!is_scalar($value) || $value === '' || array_key_exists($value, $this->getItems()))
+		{
+			return;
+		}
+
+		$label = $form->getHttpData(\Nette\Forms\Form::DataLine, self::getLabelHtmlName($this->getHtmlName()));
+
+		$control->addHtml(Html::el('option', ['value' => (string) $value, 'selected' => true])
+			->setText(is_string($label) && $label !== '' ? $label : (string) $value));
+	}
+
+
+	/**
+	 * Name of the hidden input with the label of the selected item (client[id] => client[id-label])
+	 */
+	public static function getLabelHtmlName(string $htmlName): string
+	{
+		return str_ends_with($htmlName, ']') ? substr($htmlName, 0, -1) . '-label]' : $htmlName . '-label';
 	}
 
 
@@ -251,38 +297,21 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 	}
 
 
-	public function getCoreControl()
-	{
-		$input = $this->getControl();
-
-		$errorClass = '';
-		$errorMessage = null;
-
-		if($this->hasErrors())
-		{
-			$errorClass = ' is-invalid';
-
-			$errorMessage = Html::el('div')
-				->class('invalid-feedback')
-				->addHtml($this->getError());
-		}
-
-		$chosenClass = $this->isRequired() ? ' form-control-chosen-required' : ' form-control-chosen';
-
-		$input->addAttributes(['class' => 'form-control ' . $input->getAttribute('class') . $errorClass . $chosenClass]);
-
-		return Html::el('div')->class('input-group')
-			->addHtml($this->getPrepend() . $input . $this->getAppend() . $errorMessage);
-	}
-
-
 	public function validate(): void
 	{
 		parent::validate();
 
+		if($this->onSearchChangeCallback === null)
+		{
+			$this->validateOffered();
+		}
+
 		foreach($this->getRules() as $rule)
 		{
-			if($rule->control == $this && $rule->validator == \ModulIS\Form\Form::Filled && in_array($this->getValue(), [null, false, ''], true))
+			/**
+			 * Nette considers the empty '' item as filled, therefore the required rule is checked here once more
+			 */
+			if(!$rule->branch && !$rule->isNegative && $rule->control === $this && $rule->validator === \ModulIS\Form\Form::Filled && in_array($this->getValue(), [null, false, ''], true))
 			{
 				$this->addError(\Nette\Forms\Validator::formatMessage($rule, true), false);
 			}
@@ -290,9 +319,16 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 	}
 
 
-	public function setNoResultMessage(?string $noResultMessage = null): self
+	/**
+	 * Whisperer already has its own empty item (deselects the value) - a Nette prompt would add a second one
+	 * with key "\t" (submitted as the value), so the prompt is shown as the placeholder of the combobox instead
+	 */
+	public function setPrompt(string|\Stringable|false $prompt): static
 	{
-		$this->noResultMessage = $noResultMessage;
+		if($prompt !== false)
+		{
+			$this->setHtmlAttribute('data-placeholder', (string) $prompt);
+		}
 
 		return $this;
 	}
@@ -300,29 +336,23 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 
 	private function addDividerToOption(Html $control): Html
 	{
-		$optionString = '';
-		$items = explode('</option>', $control->getChildren()[0]);
+		$value = htmlspecialchars((string) $this->dividerValue, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 
-		foreach($items as $item)
-		{
-			if(str_contains($item, 'value="' . $this->dividerValue . '"'))
-			{
-				$optionString .= '<option class="border-bottom"' . Strings::trim($item, '<option') . '</option>';
-			}
-			else
-			{
-				$optionString .= $item . '</option>';
-			}
-		}
+		$optionString = preg_replace(
+			'~<option(?=[^>]*\svalue="' . preg_quote($value, '~') . '")~',
+			'<option data-mis-divider',
+			(string) $control->getChildren()[0],
+			1
+		);
 
 		$control->removeChildren();
-		$control->addHtml($optionString);
+		$control->addHtml((string) $optionString);
 
 		return $control;
 	}
 
 
-	public function setDividerValue(int|string|null $dividerValue): self
+	public function setDividerValue(int|string|null $dividerValue): static
 	{
 		$this->dividerValue = $dividerValue;
 
