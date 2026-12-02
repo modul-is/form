@@ -119,7 +119,7 @@ trait Dependent
 	}
 
 
-	public function setValue($value): static
+	public function setValue(mixed $value): static
 	{
 		$this->tempValue = $value;
 		return $this;

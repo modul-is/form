@@ -139,7 +139,7 @@ class SliderInput extends \Nette\Forms\Controls\TextInput implements InputField,
 	}
 
 
-	public function setValue($value): static
+	public function setValue(mixed $value): static
 	{
 		return parent::setValue($this->encodeValue($value));
 	}
