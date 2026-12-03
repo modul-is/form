@@ -28,7 +28,7 @@ A form works without `FormComponent` too - `Form` renders itself (`{control form
 
 ```
 composer require modul-is/form
-npm install @modul-is/form bootstrap@6.0.0-alpha.1 nette-forms
+npm install @modul-is/form bootstrap@6.0.0-alpha.2 nette-forms
 ```
 
 Register the DI extension (optional - it registers the Latte tags and sets the defaults of the whole application):

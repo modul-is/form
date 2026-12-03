@@ -158,7 +158,7 @@ class Whisperer extends SelectBox implements \Nette\Application\UI\SignalReceive
 	}
 
 
-	public function setValue($value): static
+	public function setValue(mixed $value): static
 	{
 		if($this->dependentCallback !== null)
 		{
