@@ -8,6 +8,7 @@ use ModulIS\Form\Container;
 use ModulIS\Form\Control;
 use ModulIS\Form\ControlGroup;
 use ModulIS\Form\DuplicatorContainer;
+use ModulIS\Form\Enum\LabelPlacement;
 use ModulIS\Form\Enum\RenderListType;
 use ModulIS\Form\Enum\RenderType;
 use ModulIS\Form\Form;
@@ -546,27 +547,79 @@ class Bootstrap6Renderer implements \Nette\Forms\FormRenderer
 
 	protected function renderCheckbox(Control\Checkbox $control): Html
 	{
-		$field = $this->createCheckboxField($control);
-
 		if($this->getFormRenderType($control) !== RenderType::Inline)
 		{
 			return $control->createWrap()
-				->addHtml($field);
+				->addHtml($control->getLabelPlacement() === LabelPlacement::Left
+					? $this->createCheckboxFieldLabelLeft($control)
+					: $this->createCheckboxField($control));
 		}
 
+		$row = Html::el('div')
+			->class($control->getRowClass() ?? 'row');
+
 		/**
-		 * Horizontal form - checkbox is aligned with the controls column, the label column stays empty
+		 * Horizontal form - caption on the left in the label column (LabelPlacement::Left), or right of the checkbox with the label column empty
 		 */
-		$column = Html::el('div')
-			->class('sm:col-8 sm:offset-4')
-			->addHtml($field);
+		if($control->getLabelPlacement() === LabelPlacement::Left)
+		{
+			$size = $this->getSize($control);
+
+			$column = Html::el('div')
+				->class($this->joinClass('sm:col-8 mis-check-column', $size ? 'mis-check-column-' . $size : null))
+				->addHtml($this->createCheckboxField($control, withLabel: false));
+
+			$row->addHtml($this->createCheckboxColumnLabel($control))
+				->addHtml($column);
+		}
+		else
+		{
+			$row->addHtml(Html::el('div')->class('sm:col-8 sm:offset-4')->addHtml($this->createCheckboxField($control)));
+		}
 
 		return $control->createWrap()
-			->addHtml(Html::el('div')->class($control->getRowClass() ?? 'row')->addHtml($column));
+			->addHtml($row);
 	}
 
 
-	protected function createCheckboxField(Control\Checkbox $control): Html
+	protected function createCheckboxColumnLabel(Control\Checkbox $control): Html
+	{
+		$label = Html::el('label')
+			->for($control->getHtmlId())
+			->class($this->getColumnLabelClass($control))
+			->addText($control->translate($control->getCaption()));
+
+		$this->addLabelMarks($control, $label);
+
+		return $label;
+	}
+
+
+	/**
+	 * Default / Floating render type with LabelPlacement::Left - caption left of the checkbox on the same line,
+	 * styled as captions of other inputs (form-label)
+	 */
+	protected function createCheckboxFieldLabelLeft(Control\Checkbox $control): Html
+	{
+		$label = Html::el('label')
+			->for($control->getHtmlId())
+			->class($this->joinClass('form-label', $control->getLabelWrapClass()))
+			->addText($control->translate($control->getCaption()));
+
+		$this->addLabelMarks($control, $label);
+
+		$field = $this->createCheckboxField($control, withLabel: false);
+		$field->appendAttribute('class', 'mis-check-label-left');
+		$field->insert(0, $label);
+
+		return $field;
+	}
+
+
+	/**
+	 * @param bool $withLabel false = caption is rendered elsewhere (createCheckboxColumnLabel(), createCheckboxFieldLabelLeft())
+	 */
+	protected function createCheckboxField(Control\Checkbox $control, bool $withLabel = true): Html
 	{
 		$input = $control->getControlPart();
 
@@ -598,17 +651,22 @@ class Bootstrap6Renderer implements \Nette\Forms\FormRenderer
 				->addHtml($input);
 		}
 
-		$label = Html::el('label')
-			->for($control->getHtmlId())
-			->class($control->getLabelWrapClass())
-			->addText($control->translate($control->getCaption()));
-
-		$this->addLabelMarks($control, $label);
-
 		$content = Html::el('div')
 			->class('form-field-content')
-			->setAttribute('data-mis-feedback', true)
-			->addHtml($label)
+			->setAttribute('data-mis-feedback', true);
+
+		if($withLabel)
+		{
+			$label = Html::el('label')
+				->for($control->getHtmlId())
+				->class($control->getLabelWrapClass())
+				->addText($control->translate($control->getCaption()));
+
+			$this->addLabelMarks($control, $label);
+			$content->addHtml($label);
+		}
+
+		$content
 			->addHtml($this->createFeedback($control))
 			->addHtml($this->createDescription($control));
 

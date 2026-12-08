@@ -18,6 +18,70 @@
 	}
 
 	/*
+	 * Checkbox with its caption in the label column (LabelPlacement::Left) - same vertical padding as .col-form-label,
+	 * so the checkbox sits on the line of the caption
+	 */
+	.mis-check-column
+	{
+		padding-block: calc(var(--bs-btn-input-padding-y) + var(--bs-border-width));
+	}
+
+	.mis-check-column-sm
+	{
+		padding-block: calc(var(--bs-btn-input-sm-padding-y) + var(--bs-border-width));
+	}
+
+	.mis-check-column-lg
+	{
+		padding-block: calc(var(--bs-btn-input-lg-padding-y) + var(--bs-border-width));
+	}
+
+	/*
+	 * The checkbox is taller than the line of its caption - the row centers both, so the caption sits in the middle
+	 * of the checkbox; a margin of the caption from the application (a later layer) would shift it up
+	 */
+	.row:has(> .mis-check-column)
+	{
+		align-items: center;
+	}
+
+	.row > .col-form-label:has(+ .mis-check-column)
+	{
+		margin-block: 0 !important;
+	}
+
+	/*
+	 * Checkbox with its caption on the left outside Inline (LabelPlacement::Left) - caption, checkbox,
+	 * then feedback and description on the same line
+	 */
+	.form-field.mis-check-label-left
+	{
+		grid-template-columns: auto auto 1fr;
+		align-items: center;
+	}
+
+	/*
+	 * The caption is centered with the checkbox - a margin of .form-label from the application (a later layer)
+	 * would shift it up, important in this layer wins over it
+	 */
+	.mis-check-label-left > .form-label
+	{
+		grid-column: 1;
+		margin-block: 0 !important;
+	}
+
+	.mis-check-label-left > .check,
+	.mis-check-label-left > .switch
+	{
+		grid-column: 2;
+	}
+
+	.mis-check-label-left > .form-field-content
+	{
+		grid-column: 3;
+	}
+
+	/*
 	 * Bootstrap 6.0.0-alpha.1 fills a themed checkbox / radio (theme-*) with the theme color even when it is not
 	 * checked - it looks checked. Unchecked state keeps the default background, the theme colors its border only.
 	 */
