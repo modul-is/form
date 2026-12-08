@@ -168,6 +168,7 @@ Some inputs provide new features
 + `setInputWrapClass()` - class of the input; in `Inline` the class of the control column (default `sm:col-8`)
 + `setSwitch()` - checkbox rendered as a [switch](https://getbootstrap.com/docs/6.0/forms/switch/) (Checkbox)
 + `setIndeterminate()` - mixed state of a checkbox, visual only (Checkbox)
++ `setLabelPlacement()` - where the caption goes: `LabelPlacement::Right` right of the checkbox (default, in `Inline` render type with the label column empty), `LabelPlacement::Left` on the left - in `Inline` in the label column like captions of other inputs with the checkbox alone in the control column, in `Default` / `Floating` left of the checkbox on the same line styled as captions of other inputs; `setLabelWrapClass()` sets class of the caption (Checkbox)
 + `setSize()` - `sm` or `lg`, for the whole form `Form::setSize()` (All inputs and buttons)
 + `setPlaintext()` - read-only value shown as plain text (Text inputs)
 + `setSuggestions()` - values offered while typing, the user may type anything else ([datalist](https://getbootstrap.com/docs/6.0/forms/form-control/#datalists)) (Text input)

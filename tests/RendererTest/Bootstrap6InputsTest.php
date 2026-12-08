@@ -6,6 +6,7 @@ namespace ModulIS\Form\Tests;
 
 require_once __DIR__ . '/../bootstrap.php';
 
+use ModulIS\Form\Enum\LabelPlacement;
 use Tester\Assert;
 
 /**
@@ -106,6 +107,85 @@ class Bootstrap6InputsTest extends TestCase
 		$form->addText('text', 'Text')->setSize('lg');
 
 		Assert::contains('class="col-form-label col-form-label-lg sm:col-4"', (string) $form->getComponent('text')->render());
+	}
+
+
+	public function testCheckboxLabelPlacement()
+	{
+		$form = $this->getForm();
+		$form->setRenderInline();
+
+		$form->addCheckbox('right', 'Right');
+
+		$form->addCheckbox('column', 'Column')
+			->setLabelPlacement(LabelPlacement::Left)
+			->setRequired()
+			->setDescription('Help');
+
+		$form->addCheckbox('small', 'Small')
+			->setLabelPlacement(LabelPlacement::Left)
+			->setLabelWrapClass('sm:col-3')
+			->setSize('sm');
+
+		Assert::same(LabelPlacement::Right, $form->getComponent('right')->getLabelPlacement());
+
+		$right = (string) $form->getComponent('right')->render();
+		$column = (string) $form->getComponent('column')->render();
+
+		Assert::contains('<div class="sm:col-8 sm:offset-4">', $right);
+		Assert::contains('<label for="frm-form-right">Right</label>', $right);
+
+		Assert::contains('<label for="frm-form-column" class="col-form-label sm:col-4">Column <span class="mis-required', $column);
+		Assert::contains('<div class="sm:col-8 mis-check-column"><div class="form-field" data-mis-field><input type="checkbox" name="column"', $column);
+		Assert::contains('Help', $column);
+		Assert::same(1, substr_count($column, '<label'));
+		Assert::notContains('offset-4', $column);
+
+		$small = (string) $form->getComponent('small')->render();
+
+		Assert::contains('class="col-form-label col-form-label-sm sm:col-3"', $small);
+		Assert::contains('class="sm:col-8 mis-check-column mis-check-column-sm"', $small);
+	}
+
+
+	/**
+	 * Outside Inline the caption goes left of the checkbox on the same line, styled as form-label
+	 */
+	public function testCheckboxLabelPlacementDefault()
+	{
+		$form = $this->getForm();
+
+		$form->addCheckbox('right', 'Right');
+
+		$form->addCheckbox('left', 'Left')
+			->setLabelPlacement(LabelPlacement::Left)
+			->setRequired()
+			->setDescription('Help');
+
+
+		$right = (string) $form->getComponent('right')->render();
+
+		Assert::contains('<label for="frm-form-right">Right</label>', $right);
+		Assert::notContains('mis-check-label-left', $right);
+
+		$left = (string) $form->getComponent('left')->render();
+
+		Assert::contains('<div class="form-field mis-check-label-left" data-mis-field><label for="frm-form-left" class="form-label">Left <span class="mis-required', $left);
+		Assert::match('%A%</label><input type="checkbox" name="left"%A%', $left);
+		Assert::contains('Help', $left);
+		Assert::same(1, substr_count($left, '<label'));
+		Assert::notContains('col-form-label', $left);
+
+		$floatingForm = $this->getForm();
+		$floatingForm->setRenderFloating();
+
+		$floatingForm->addCheckbox('floating', 'Floating')
+			->setLabelPlacement(LabelPlacement::Left)
+			->setLabelWrapClass('fw-normal');
+
+		$floating = (string) $floatingForm->getComponent('floating')->render();
+
+		Assert::contains('<div class="form-field mis-check-label-left" data-mis-field><label for="frm-form-floating" class="form-label fw-normal">Floating</label>', $floating);
 	}
 
 

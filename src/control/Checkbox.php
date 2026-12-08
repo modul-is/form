@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace ModulIS\Form\Control;
 
+use ModulIS\Form\Enum\LabelPlacement;
 use ModulIS\Form\Helper;
 
 class Checkbox extends \Nette\Forms\Controls\Checkbox implements Field, Signalable, \Nette\Application\UI\SignalReceiver
@@ -25,6 +26,8 @@ class Checkbox extends \Nette\Forms\Controls\Checkbox implements Field, Signalab
 	private ?string $checkboxClass = null;
 
 	private bool $indeterminate = false;
+
+	private LabelPlacement $labelPlacement = LabelPlacement::Right;
 
 
 	public function setSwitch(bool $switch = true): static
@@ -72,5 +75,22 @@ class Checkbox extends \Nette\Forms\Controls\Checkbox implements Field, Signalab
 	public function isIndeterminate(): bool
 	{
 		return $this->indeterminate;
+	}
+
+
+	/**
+	 * Inline render type - caption right of the checkbox (default), or on the left in the label column like captions of other inputs
+	 */
+	public function setLabelPlacement(LabelPlacement $labelPlacement): static
+	{
+		$this->labelPlacement = $labelPlacement;
+
+		return $this;
+	}
+
+
+	public function getLabelPlacement(): LabelPlacement
+	{
+		return $this->labelPlacement;
 	}
 }
