@@ -216,7 +216,8 @@ function registerAutocomplete(element)
 			if(maxHeight < 100)
 			{
 				container.style.top = "";
-				container.style.bottom = (window.innerHeight - inputRect.bottom + input.offsetHeight) + "px";
+				/* The container is absolute against the initial containing block, which does not move with the page scroll */
+				container.style.bottom = (document.documentElement.clientHeight - inputRect.top - window.scrollY) + "px";
 				container.style.maxHeight = "140px";
 			}
 		}
